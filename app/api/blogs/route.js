@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
 import connectDB from '@/lib/mongodb';
 import Blog from '@/models/Blog';
 import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
@@ -6,6 +7,22 @@ import { apiErrorResponse } from '@/lib/api-error';
 import { PUBLIC_CACHE_CONTROL, PRIVATE_CACHE_CONTROL } from '@/lib/cache-headers';
 
 export const dynamic = 'force-dynamic';
+
+const REQUIRED_BLOG_FIELDS = {
+  title: 'title',
+  excerpt: 'excerpt',
+  content: 'content',
+};
+
+function missingBlogFields(blog) {
+  return Object.entries(REQUIRED_BLOG_FIELDS)
+    .filter(([field]) => !String(blog[field] || '').trim())
+    .map(([, label]) => label);
+}
+
+function slugifyTitle(title) {
+  return String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+}
 
 export async function GET(request) {
   try {
@@ -46,7 +63,22 @@ export async function POST(request) {
     if (!(await requireAdmin())) return unauthorizedResponse();
     await connectDB();
     const body = await request.json();
-    const blog = await Blog.create(body);
+    const title = String(body.title || '').trim();
+    const published = body.published === true || body.published === 'true';
+    const payload = {
+      ...body,
+      title,
+      published,
+      slug: slugifyTitle(title) || `draft-${randomUUID()}`,
+    };
+    const missingFields = published ? missingBlogFields(payload) : [];
+    if (missingFields.length) {
+      return NextResponse.json({
+        success: false,
+        error: `Complete these fields before publishing: ${missingFields.join(', ')}.`,
+      }, { status: 400 });
+    }
+    const blog = await new Blog(payload).save({ validateBeforeSave: false });
     return NextResponse.json({ success: true, data: blog }, { status: 201 });
   } catch (error) {
     return apiErrorResponse(error);

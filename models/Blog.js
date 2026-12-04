@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const BlogSchema = new mongoose.Schema({
   title: {
     type: String,
-    required: [true, 'Please provide a title'],
+    default: '',
   },
   slug: {
     type: String,
@@ -12,11 +12,11 @@ const BlogSchema = new mongoose.Schema({
   },
   excerpt: {
     type: String,
-    required: [true, 'Please provide an excerpt'],
+    default: '',
   },
   content: {
     type: String,
-    required: [true, 'Please provide content'],
+    default: '',
   },
   coverImage: {
     type: String,
@@ -36,7 +36,7 @@ const BlogSchema = new mongoose.Schema({
   }],
   published: {
     type: Boolean,
-    default: true,
+    default: false,
   },
   featured: {
     type: Boolean,
@@ -57,8 +57,10 @@ const BlogSchema = new mongoose.Schema({
 });
 
 BlogSchema.pre('save', function() {
-  if (this.title) {
-    this.slug = this.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  if (!this.slug && this.title) {
+    this.slug = this.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `draft-${this._id}`;
+  } else if (!this.slug) {
+    this.slug = `draft-${this._id}`;
   }
   this.updatedAt = new Date();
 });
@@ -66,5 +68,15 @@ BlogSchema.pre('save', function() {
 BlogSchema.index({ published: 1, createdAt: -1 });
 BlogSchema.index({ published: 1, category: 1, createdAt: -1 });
 BlogSchema.index({ published: 1, featured: 1, createdAt: -1 });
+
+const cachedBlogSchema = mongoose.models.Blog?.schema;
+if (cachedBlogSchema && (
+  cachedBlogSchema.path('title')?.isRequired ||
+  cachedBlogSchema.path('excerpt')?.isRequired ||
+  cachedBlogSchema.path('content')?.isRequired ||
+  cachedBlogSchema.path('published')?.defaultValue !== false
+)) {
+  delete mongoose.models.Blog;
+}
 
 export default mongoose.models.Blog || mongoose.model('Blog', BlogSchema);

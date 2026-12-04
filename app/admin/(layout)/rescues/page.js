@@ -1,25 +1,29 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Trash2, Edit, Eye, EyeOff } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { CalendarDays, CheckCircle2, Edit, EyeOff, MapPin, PawPrint, Plus, Search, Trash2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Image from 'next/image';
 import { uploadImage } from '@/lib/upload-image';
+import styles from './rescues.module.css';
 
 export default function AdminRescues() {
   const [rescues, setRescues] = useState([]);
+  const [activeFilter, setActiveFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingRescue, setEditingRescue] = useState(null);
+  const submitIntent = useRef('draft');
   const [formData, setFormData] = useState({
     name: '',
-    type: 'Dog',
+    type: '',
     location: '',
     beforeImage: '',
     afterImage: '',
     story: '',
     date: '',
-    published: true
+    published: false
   });
   const [message, setMessage] = useState({ type: '', text: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -57,8 +61,30 @@ export default function AdminRescues() {
     e.preventDefault();
     setMessage({ type: '', text: '' });
 
-    if (!formData.beforeImage || !formData.afterImage) {
-      setMessage({ type: 'error', text: 'Please upload both before and after images.' });
+    const published = submitIntent.current === 'publish';
+    submitIntent.current = 'draft';
+    const requiredFields = [
+      ['name', 'animal name'],
+      ['type', 'animal type'],
+      ['location', 'location'],
+      ['date', 'date'],
+      ['beforeImage', 'before image'],
+      ['afterImage', 'after image'],
+      ['story', 'story'],
+    ];
+    const missingFields = requiredFields
+      .filter(([field]) => !String(formData[field] || '').trim())
+      .map(([, label]) => label);
+
+    if (published && missingFields.length) {
+      setMessage({ type: 'error', text: `Complete these fields before publishing: ${missingFields.join(', ')}.` });
+      return;
+    }
+
+    const hasDraftContent = ['name', 'location', 'date', 'beforeImage', 'afterImage', 'story']
+      .some((field) => String(formData[field] || '').trim());
+    if (!published && !hasDraftContent) {
+      setMessage({ type: 'error', text: 'Add some story details before saving a draft.' });
       return;
     }
 
@@ -71,12 +97,17 @@ export default function AdminRescues() {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({ ...formData, published })
       });
       const data = await res.json();
 
       if (data.success) {
-        setMessage({ type: 'success', text: editingRescue ? 'Rescue updated successfully!' : 'Rescue added successfully!' });
+        setMessage({
+          type: 'success',
+          text: published
+            ? (editingRescue ? 'Rescue story published.' : 'Rescue story published.')
+            : 'Rescue story saved as a draft.',
+        });
         fetchRescues();
         resetForm();
       } else {
@@ -129,12 +160,16 @@ export default function AdminRescues() {
         setRescues(prev => prev.map(r => 
           r._id === rescue._id ? { ...r, published: previousPublished } : r
         ));
+        setMessage({ type: 'error', text: data.error || 'Could not update the rescue story status.' });
+      } else {
+        setMessage({ type: 'success', text: !rescue.published ? 'Rescue story published.' : 'Rescue story saved as a draft.' });
       }
     } catch (error) {
       console.error('Error toggling publish:', error);
       setRescues(prev => prev.map(r => 
         r._id === rescue._id ? { ...r, published: previousPublished } : r
       ));
+      setMessage({ type: 'error', text: 'Could not update the rescue story status.' });
     } finally {
       setTogglingId(null);
     }
@@ -144,12 +179,12 @@ export default function AdminRescues() {
     setEditingRescue(rescue);
     setFormData({
       name: rescue.name,
-      type: rescue.type,
+      type: rescue.type || '',
       location: rescue.location,
       beforeImage: rescue.beforeImage,
       afterImage: rescue.afterImage,
-      story: rescue.story,
-      date: rescue.date,
+      story: rescue.story || '',
+      date: rescue.date || '',
       published: rescue.published
     });
     setShowForm(true);
@@ -160,14 +195,15 @@ export default function AdminRescues() {
     setEditingRescue(null);
     setFormData({
       name: '',
-      type: 'Dog',
+      type: '',
       location: '',
       beforeImage: '',
       afterImage: '',
       story: '',
       date: '',
-      published: true
+      published: false
     });
+    submitIntent.current = 'draft';
     setUploadingImage({ beforeImage: false, afterImage: false });
   }
 
@@ -198,6 +234,16 @@ export default function AdminRescues() {
     }
   }
 
+  const publishedCount = rescues.filter((rescue) => rescue.published).length;
+  const draftCount = rescues.length - publishedCount;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleRescues = rescues.filter((rescue) => {
+    const matchesFilter = activeFilter === 'all' || (activeFilter === 'drafts' ? !rescue.published : rescue.published);
+    const matchesSearch = !normalizedQuery || [rescue.name, rescue.type, rescue.location, rescue.date, rescue.story]
+      .some((value) => String(value || '').toLowerCase().includes(normalizedQuery));
+    return matchesFilter && matchesSearch;
+  });
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -207,16 +253,27 @@ export default function AdminRescues() {
   }
 
   return (
-    <div>
-      <div className="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-        <h1 className="text-3xl font-bold text-primary">Rescue Stories</h1>
-        <Button 
-          onClick={() => { resetForm(); setShowForm(true); }}
-          variant="primary"
-        >
-          + Add New Rescue
-        </Button>
-      </div>
+    <div className={styles.page}>
+      <header className={styles.pageHeader}>
+        <div>
+          <span className={styles.eyebrow}>RESCUE STORIES</span>
+          <h1>Your story library</h1>
+          <p>Keep each animal’s rescue and recovery journey in one place.</p>
+        </div>
+        <div className={styles.headerActions}>
+          <div className={styles.storyCounts} aria-label={`${rescues.length} total ${rescues.length === 1 ? 'story' : 'stories'}, ${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'}, ${publishedCount} published`}>
+            <strong>{rescues.length}</strong>
+            <span>{rescues.length === 1 ? 'story' : 'stories'}</span>
+            <i aria-hidden="true" />
+            <span>{draftCount} {draftCount === 1 ? 'draft' : 'drafts'}</span>
+            <i aria-hidden="true" />
+            <span>{publishedCount} published</span>
+          </div>
+          <Button onClick={() => { resetForm(); setShowForm(true); }} variant="primary">
+            <Plus className="mr-1 h-4 w-4" /> Add story
+          </Button>
+        </div>
+      </header>
 
       {message.text && (
         <div className={`alert mb-6 ${message.type === 'success' ? 'alert-success' : 'alert-error'}`}>
@@ -225,11 +282,12 @@ export default function AdminRescues() {
       )}
 
       {showForm && (
-        <div className="card bg-base-100 shadow-sm mb-8">
+        <div className={`card bg-base-100 shadow-sm mb-8 ${styles.formPanel}`}>
           <div className="card-body">
             <h2 className="card-title text-primary">
               {editingRescue ? 'Edit Rescue Story' : 'Add New Rescue Story'}
             </h2>
+            <p className={styles.formDescription}>Save incomplete work privately as a draft. Name, type, location, date, both images, and story are required to publish.</p>
             <form onSubmit={handleSubmit}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
@@ -239,7 +297,6 @@ export default function AdminRescues() {
                     name="name"
                     value={formData.name}
                     onChange={handleChange}
-                    required
                     className="input input-bordered w-full"
                   />
                 </div>
@@ -252,10 +309,12 @@ export default function AdminRescues() {
                     onChange={handleChange}
                     className="select select-bordered w-full"
                   >
+                    <option value="">Choose animal type</option>
                     <option value="Dog">Dog</option>
                     <option value="Cat">Cat</option>
                     <option value="Cow">Cow</option>
                     <option value="Bird">Bird</option>
+                    <option value="Monkey">Monkey</option>
                     <option value="Other">Other</option>
                   </select>
                 </div>
@@ -267,7 +326,6 @@ export default function AdminRescues() {
                     name="location"
                     value={formData.location}
                     onChange={handleChange}
-                    required
                     className="input input-bordered w-full"
                   />
                 </div>
@@ -279,7 +337,6 @@ export default function AdminRescues() {
                     name="date"
                     value={formData.date}
                     onChange={handleChange}
-                    required
                     placeholder="e.g., January 2024"
                     className="input input-bordered w-full"
                   />
@@ -365,20 +422,28 @@ export default function AdminRescues() {
                     name="story"
                     value={formData.story}
                     onChange={handleChange}
-                    required
                     rows={6}
                     className="textarea textarea-bordered w-full"
                   />
                 </div>
               </div>
               
-              <div className="mt-8 flex gap-4">
+              <div className="mt-8 flex flex-wrap gap-3">
                 <Button
                   type="submit"
                   variant="primary"
                   loading={submitting}
+                  onClick={() => { submitIntent.current = 'draft'; }}
                 >
-                  {editingRescue ? 'Update Rescue' : 'Add Rescue'}
+                  Save draft
+                </Button>
+                <Button
+                  type="submit"
+                  variant="success"
+                  loading={submitting}
+                  onClick={() => { submitIntent.current = 'publish'; }}
+                >
+                  Publish story
                 </Button>
                 <Button
                   type="button"
@@ -393,82 +458,111 @@ export default function AdminRescues() {
         </div>
       )}
 
-      <div className="card bg-base-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead className="bg-base-200">
-              <tr>
-                <th className="text-primary">Before</th>
-                <th className="text-primary">After</th>
-                <th className="text-primary">Name</th>
-                <th className="text-primary">Type</th>
-                <th className="text-primary">Location</th>
-                <th className="text-primary">Date</th>
-                <th className="text-primary">Published</th>
-                <th className="text-right text-primary">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rescues.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center text-primary/60 py-8">
-                    No rescue stories found. Add your first rescue story!
-                  </td>
-                </tr>
-              ) : (
-                rescues.map((rescue) => (
-                  <tr key={rescue._id} className="hover:bg-base-200/50">
-                    <td>
-                      <div className="relative w-12 h-12 bg-base-300 rounded-lg overflow-hidden">
-                        {rescue.beforeImage && (
-                          <Image src={rescue.beforeImage} alt="Before" fill unoptimized className="object-cover" />
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="relative w-12 h-12 bg-base-300 rounded-lg overflow-hidden">
-                        {rescue.afterImage && (
-                          <Image src={rescue.afterImage} alt="After" fill unoptimized className="object-cover" />
-                        )}
-                      </div>
-                    </td>
-                    <td className="font-medium text-primary">{rescue.name}</td>
-                    <td className="text-primary/70">{rescue.type}</td>
-                    <td className="text-primary/70">{rescue.location}</td>
-                    <td className="text-primary/70">{rescue.date}</td>
-                    <td>
-                      <button
-                        onClick={() => togglePublish(rescue)}
-                        disabled={togglingId === rescue._id}
-                        className={`btn btn-sm ${rescue.published ? 'btn-success' : 'btn-ghost'}`}
-                      >
-                        {togglingId === rescue._id ? '...' : rescue.published ? 'Yes' : 'No'}
-                      </button>
-                    </td>
-                    <td>
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => editRescue(rescue)}
-                          className="btn btn-sm btn-ghost text-primary"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(rescue._id)}
-                          disabled={deletingId === rescue._id}
-                          className="btn btn-sm btn-ghost text-error"
-                        >
-                          {deletingId === rescue._id ? '...' : <Trash2 className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      <section className={styles.library} aria-label="Rescue story library">
+        <div className={styles.libraryToolbar}>
+          <div className={styles.filters} role="tablist" aria-label="Filter rescue stories">
+            {[
+              ['all', 'All stories', rescues.length],
+              ['drafts', 'Drafts', draftCount],
+              ['published', 'Published', publishedCount],
+            ].map(([filter, label, count]) => (
+              <button
+                key={filter}
+                type="button"
+                role="tab"
+                aria-selected={activeFilter === filter}
+                className={`${styles.filterButton} ${activeFilter === filter ? styles.filterButtonActive : ''}`}
+                onClick={() => setActiveFilter(filter)}
+              >
+                {label}<span>{count}</span>
+              </button>
+            ))}
+          </div>
+          <label className={styles.searchBox}>
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search stories"
+              aria-label="Search rescue stories"
+            />
+          </label>
         </div>
-      </div>
+
+        {visibleRescues.length === 0 ? (
+          <div className={styles.emptyState}>
+            <span className={styles.emptyIcon}><PawPrint aria-hidden="true" /></span>
+            <h2>{rescues.length === 0 ? 'Your story library is ready' : 'No stories match this view'}</h2>
+            <p>{rescues.length === 0 ? 'Add a rescue story to start documenting an animal’s recovery.' : 'Try a different filter or search term.'}</p>
+            {rescues.length === 0 && (
+              <Button onClick={() => { resetForm(); setShowForm(true); }} variant="primary">
+                <Plus className="mr-1 h-4 w-4" /> Add your first story
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className={styles.storyList}>
+            {visibleRescues.map((rescue) => (
+              <article key={rescue._id} className={styles.storyCard}>
+                <div className={styles.photoPair}>
+                  <div className={styles.photoTile}>
+                    {rescue.beforeImage ? (
+                      <Image src={rescue.beforeImage} alt={`${rescue.name || 'Rescue'} before treatment`} fill unoptimized className={styles.photo} />
+                    ) : <PawPrint aria-hidden="true" />}
+                    <span>Before</span>
+                  </div>
+                  <div className={styles.photoTile}>
+                    {rescue.afterImage ? (
+                      <Image src={rescue.afterImage} alt={`${rescue.name || 'Rescue'} during recovery`} fill unoptimized className={styles.photo} />
+                    ) : <PawPrint aria-hidden="true" />}
+                    <span>Recovery</span>
+                  </div>
+                </div>
+
+                <div className={styles.storyInfo}>
+                  <div className={styles.storyLabels}>
+                    <span className={`${styles.statusBadge} ${rescue.published ? styles.statusPublished : styles.statusDraft}`}>
+                      <i aria-hidden="true" />{rescue.published ? 'Published' : 'Draft'}
+                    </span>
+                    {rescue.type && <span className={styles.typeBadge}>{rescue.type}</span>}
+                  </div>
+                  <h2>{rescue.name || 'Untitled rescue story'}</h2>
+                  <p className={styles.storyExcerpt}>{rescue.story || 'Add the rescue and recovery details to complete this story.'}</p>
+                  <div className={styles.storyMetadata}>
+                    {rescue.location && <span><MapPin aria-hidden="true" />{rescue.location}</span>}
+                    {rescue.date && <span><CalendarDays aria-hidden="true" />{rescue.date}</span>}
+                  </div>
+                </div>
+
+                <div className={styles.storyActions}>
+                  <button type="button" onClick={() => editRescue(rescue)} className={styles.editButton}>
+                    <Edit aria-hidden="true" />Edit story
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => togglePublish(rescue)}
+                    disabled={togglingId === rescue._id}
+                    className={rescue.published ? styles.unpublishButton : styles.publishButton}
+                  >
+                    {rescue.published ? <EyeOff aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+                    {togglingId === rescue._id ? 'Updating…' : rescue.published ? 'Unpublish' : 'Publish story'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(rescue._id)}
+                    disabled={deletingId === rescue._id}
+                    className={styles.deleteButton}
+                    aria-label={`Delete ${rescue.name || 'rescue story'}`}
+                  >
+                    {deletingId === rescue._id ? '…' : <Trash2 aria-hidden="true" />}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

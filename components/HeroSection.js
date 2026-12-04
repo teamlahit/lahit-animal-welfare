@@ -84,6 +84,7 @@ export default function HeroSection() {
             alt={slides[current].alt}
             fill
             priority
+            unoptimized
             sizes="100vw"
             className="object-cover object-[72%_center] sm:object-[68%_center]"
           />

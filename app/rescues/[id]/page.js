@@ -9,6 +9,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import Container from '@/components/ui/Container';
 import PublicSiteGate from '@/components/PublicSiteGate';
+import { parseRescueStory } from '@/lib/rescue-story-content';
 
 export default function RescueDetailPage() {
   const params = useParams();
@@ -19,7 +20,7 @@ export default function RescueDetailPage() {
 
   useEffect(() => {
     if (!id) return;
-    fetch(`/api/rescues/${encodeURIComponent(id)}`)
+    fetch(`/api/rescues/${encodeURIComponent(id)}?view=public-v2`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => { if (data.success) setStory(data.data); })
       .finally(() => setLoading(false));
@@ -92,8 +93,23 @@ export default function RescueDetailPage() {
               </div>
             </div>
 
-            <div className="mt-10 whitespace-pre-wrap text-base leading-7 text-primary/72 sm:text-lg sm:leading-8">
-              {story.story}
+            <div className="mt-10 rounded-[1.5rem] border border-primary/10 bg-base-100 p-6 shadow-[0_12px_50px_rgba(11,51,36,0.04)] sm:p-10">
+              <div className="mx-auto max-w-3xl space-y-8">
+                {parseRescueStory(story.story).map((section, index) => (
+                  <section key={`${section.heading || 'story'}-${index}`}>
+                    {section.heading && (
+                      <h2 className="mb-3 text-lg font-bold tracking-[-0.02em] text-primary sm:text-xl">
+                        {section.heading}
+                      </h2>
+                    )}
+                    <div className="space-y-4 text-base leading-7 text-primary/75 sm:text-lg sm:leading-8">
+                      {section.paragraphs.map((paragraph, paragraphIndex) => (
+                        <p key={paragraphIndex}>{paragraph}</p>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
             </div>
           </Container>
         </article>

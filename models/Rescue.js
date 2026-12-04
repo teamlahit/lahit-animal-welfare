@@ -3,36 +3,36 @@ import mongoose from 'mongoose';
 const RescueSchema = new mongoose.Schema({
   name: {
     type: String,
-    required: [true, 'Please provide a name'],
+    default: '',
   },
   type: {
     type: String,
-    required: [true, 'Please provide animal type'],
-    enum: ['Dog', 'Cat', 'Cow', 'Bird', 'Other'],
+    enum: ['Dog', 'Cat', 'Cow', 'Bird', 'Monkey', 'Other', ''],
+    default: '',
   },
   location: {
     type: String,
-    required: [true, 'Please provide a location'],
+    default: '',
   },
   beforeImage: {
     type: String,
-    required: [true, 'Please provide a before image'],
+    default: '',
   },
   afterImage: {
     type: String,
-    required: [true, 'Please provide an after image'],
+    default: '',
   },
   story: {
     type: String,
-    required: [true, 'Please provide a story'],
+    default: '',
   },
   date: {
     type: String,
-    required: [true, 'Please provide a date'],
+    default: '',
   },
   published: {
     type: Boolean,
-    default: true,
+    default: false,
   },
   createdAt: {
     type: Date,
@@ -45,5 +45,14 @@ const RescueSchema = new mongoose.Schema({
 });
 
 RescueSchema.index({ published: 1, createdAt: -1 });
+
+const cachedRescueSchema = mongoose.models.Rescue?.schema;
+if (cachedRescueSchema && (
+  cachedRescueSchema.path('name')?.isRequired ||
+  !cachedRescueSchema.path('type')?.enumValues?.includes('Monkey') ||
+  cachedRescueSchema.path('published')?.defaultValue !== false
+)) {
+  delete mongoose.models.Rescue;
+}
 
 export default mongoose.models.Rescue || mongoose.model('Rescue', RescueSchema);

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Trash2, Edit, Image as ImageIcon, Search } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Trash2, Edit, Image as ImageIcon, Search, Upload, X, RotateCcw } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Image from 'next/image';
 import { uploadImage } from '@/lib/upload-image';
@@ -15,6 +15,8 @@ export default function AdminMedia() {
   const [editingMedia, setEditingMedia] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
+  const [libraryView, setLibraryView] = useState('all');
+  const formDialogRef = useRef(null);
   const [formData, setFormData] = useState({
     filename: '',
     url: '',
@@ -32,6 +34,13 @@ export default function AdminMedia() {
   useEffect(() => {
     fetchMedia();
   }, []);
+
+  useEffect(() => {
+    const dialog = formDialogRef.current;
+    if (!dialog) return;
+    if (showForm && !dialog.open) dialog.showModal();
+    if (!showForm && dialog.open) dialog.close();
+  }, [showForm]);
 
   async function fetchMedia() {
     try {
@@ -55,6 +64,7 @@ export default function AdminMedia() {
       }));
     } catch (error) {
       console.error('Error fetching media:', error);
+      setMessage({ type: 'error', text: 'Could not load the media library. Try refreshing the page.' });
     } finally {
       setLoading(false);
     }
@@ -67,7 +77,7 @@ export default function AdminMedia() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-      if (!formData.url) {
+    if (!formData.url) {
       setMessage({ type: 'error', text: 'Please upload an image.' });
       return;
     }
@@ -169,6 +179,7 @@ export default function AdminMedia() {
   }
 
   function editMedia(item) {
+    setMessage({ type: '', text: '' });
     setEditingMedia(item);
     setFormData({
       filename: item.filename,
@@ -196,8 +207,10 @@ export default function AdminMedia() {
     });
   }
 
-  const allMedia = [...media, ...builtInMedia];
+  const allMedia = [...builtInMedia, ...media];
   const filteredMedia = allMedia.filter(item => {
+    if (libraryView === 'site' && !item.isBuiltIn) return false;
+    if (libraryView === 'uploads' && item.isBuiltIn) return false;
     const matchesSearch = item.filename.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           (item.caption || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
                           (item.alt || '').toLowerCase().includes(searchQuery.toLowerCase());
@@ -207,245 +220,271 @@ export default function AdminMedia() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-primary">Loading...</div>
+      <div className="space-y-6" aria-label="Loading media library">
+        <div className="h-12 w-56 animate-pulse rounded-lg bg-primary/10" />
+        <div className="h-24 animate-pulse rounded-xl bg-primary/5" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => <div key={index} className="aspect-[4/3] animate-pulse rounded-xl bg-primary/5" />)}
+        </div>
       </div>
     );
   }
 
+  const categories = {
+    hero: 'Homepage hero',
+    volunteer: 'Volunteer section',
+    rescue: 'Rescue stories',
+    animal: 'Animal profiles',
+    event: 'Events',
+    general: 'General site image',
+    blog: 'Blog',
+  };
+  const libraryViews = [
+    { id: 'all', label: 'All images', count: allMedia.length },
+    { id: 'site', label: 'Site images', count: builtInMedia.length },
+    { id: 'uploads', label: 'Uploads', count: media.length },
+  ];
+  const hasFilters = searchQuery || filterCategory;
+
   return (
-    <div>
-      <div className="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="space-y-6">
+      <header className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold text-primary">Media Library</h1>
-          <p className="mt-1 text-sm text-primary/60">Browse images used across the site. Manage homepage carousel slides in Settings → Homepage Hero.</p>
+          <h1 className="text-3xl font-black tracking-[-0.055em] text-primary sm:text-4xl">Media library</h1>
+          <p className="mt-1 text-sm text-primary/55">Find and manage images used across the site.</p>
         </div>
-        <Button 
-          onClick={() => { resetForm(); setShowForm(true); }}
+        <Button
+          onClick={() => { setMessage({ type: '', text: '' }); resetForm(); setShowForm(true); }}
           variant="primary"
-          icon={ImageIcon}
+          icon={Upload}
         >
-          + Add Media
+          Upload image
         </Button>
-      </div>
+      </header>
 
-      <div className="mb-6 rounded-2xl border border-primary/10 bg-base-100 px-5 py-4 text-sm text-primary/65">
-        <strong className="text-primary">Replace built-in site images here.</strong> Upload a replacement to update the image wherever the site uses it. Restore the original at any time. Uploaded images can be edited or deleted; removing a carousel slide keeps its image in this library.
-      </div>
+      {libraryView !== 'uploads' && (
+        <div className="flex items-start gap-3 rounded-xl border border-primary/10 bg-[#f8f6f0] px-4 py-3 text-sm text-primary/70">
+          <ImageIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary/55" />
+          <p>Site images can be replaced here and restored to their built-in version at any time. Homepage carousel slides are managed in Settings → Homepage Hero.</p>
+        </div>
+      )}
 
-      {message.text && (
-        <div className={`mb-6 p-4 rounded-xl ${
-          message.type === 'success' 
-            ? 'bg-success/10 text-success-content' 
-            : 'bg-error/10 text-error-content'
-        }`}>
+      {message.text && !showForm && (
+        <div
+          role={message.type === 'error' ? 'alert' : 'status'}
+          className={`rounded-xl px-4 py-3 text-sm ${message.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}
+        >
           {message.text}
         </div>
       )}
 
-      {showForm && (
-        <div className="card bg-base-100 shadow-sm mb-8">
-          <div className="card-body">
-            <h2 className="card-title text-primary">
-              {editingMedia ? 'Edit Media' : 'Add New Media'}
-            </h2>
-            <form onSubmit={handleSubmit}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-sm font-medium text-primary mb-2">Filename</label>
-                  <input
-                    type="text"
-                    name="filename"
-                    value={formData.filename}
-                    onChange={handleChange}
-                    required
-                    disabled={editingMedia?.isBuiltIn}
-                    className="input input-bordered w-full"
-                    placeholder="animal-photo.jpg"
-                  />
-                </div>
-                
-              {!editingMedia?.isBuiltIn && <div>
-                <label className="block text-sm font-medium text-primary mb-2">Library category</label>
-                <select
-                  name="category"
-                  value={formData.category}
-                  onChange={handleChange}
-                  className="select select-bordered w-full"
-                >
-                  <option value="hero">Homepage hero carousel</option>
-                  <option value="volunteer">Volunteer section</option>
-                  <option value="rescue">Rescue stories</option>
-                  <option value="animal">Animal profiles</option>
-                  <option value="event">Events</option>
-                  <option value="general">General site image</option>
-                  <option value="blog">Blog</option>
-                </select>
-              </div>}
-                
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-primary mb-2">Image</label>
-                  <div className="rounded-xl border border-base-300 bg-base-200/40 p-3">
-                    {formData.url ? (
-                      <div className="relative mb-3 h-48 w-full overflow-hidden rounded-lg">
-                        <Image src={formData.url} alt={formData.alt || formData.filename || 'Media preview'} fill unoptimized className="object-cover" />
-                      </div>
-                    ) : editingMedia?.isBuiltIn ? (
-                      <div className="relative mb-3 h-48 w-full overflow-hidden rounded-lg">
-                        <Image src={editingMedia.url} alt={editingMedia.alt || editingMedia.filename} fill unoptimized className="object-cover" />
-                      </div>
-                    ) : (
-                      <div className="mb-3 flex h-48 w-full items-center justify-center rounded-lg border border-dashed border-base-300 text-sm text-primary/60">
-                        No image selected
-                      </div>
-                    )}
-                    <label className="btn btn-sm btn-primary cursor-pointer">
-                      {uploadingImage ? 'Uploading...' : editingMedia?.isBuiltIn ? 'Upload replacement' : formData.url ? 'Replace image' : 'Upload image'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        disabled={uploadingImage}
-                        onChange={(event) => handleImageUpload(event.target.files?.[0])}
-                      />
-                    </label>
-                  </div>
-                </div>
-                
-              {!editingMedia?.isBuiltIn && <div>
-                  <label className="block text-sm font-medium text-primary mb-2">Alt Text</label>
-                  <input
-                    type="text"
-                    name="alt"
-                    value={formData.alt}
-                    onChange={handleChange}
-                    className="input input-bordered w-full"
-                    placeholder="Image description"
-                  />
-                </div>}
-                
-                {!editingMedia?.isBuiltIn && <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-primary mb-2">Caption</label>
-                  <input
-                    type="text"
-                    name="caption"
-                    value={formData.caption}
-                    onChange={handleChange}
-                    className="input input-bordered w-full"
-                    placeholder="Optional caption"
-                  />
-                </div>}
-              </div>
-              
-              <div className="mt-6 flex gap-3">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  loading={submitting}
-                >
-                  {editingMedia?.isBuiltIn ? 'Replace site image' : editingMedia ? 'Update Media' : 'Add Media'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={resetForm}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
+      <section className="space-y-4 rounded-xl border border-primary/10 bg-white p-4 sm:p-5" aria-label="Search and filter media">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary/40" />
+            <input
+              type="search"
+              placeholder="Search by filename or description"
+              className="input input-bordered h-11 w-full rounded-lg bg-white pl-10 text-sm"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              aria-label="Search media"
+            />
+          </label>
+          <label className="sm:w-56">
+            <span className="sr-only">Filter by category</span>
+            <select
+              className="select select-bordered h-11 w-full rounded-lg bg-white text-sm"
+              value={filterCategory}
+              onChange={(event) => setFilterCategory(event.target.value)}
+            >
+              <option value="">All categories</option>
+              {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-primary/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap gap-2" aria-label="Media type">
+            {libraryViews.map((view) => (
+              <button
+                key={view.id}
+                type="button"
+                aria-pressed={libraryView === view.id}
+                onClick={() => setLibraryView(view.id)}
+                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors ${libraryView === view.id ? 'bg-primary text-white' : 'bg-primary/5 text-primary/65 hover:bg-primary/10 hover:text-primary'}`}
+              >
+                {view.label}
+                <span className={`text-xs ${libraryView === view.id ? 'text-white/70' : 'text-primary/40'}`}>{view.count}</span>
+              </button>
+            ))}
           </div>
+          <p className="text-sm text-primary/50" aria-live="polite">Showing {filteredMedia.length} of {allMedia.length} images</p>
+        </div>
+      </section>
+
+      {filteredMedia.length === 0 ? (
+        <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-primary/15 bg-white px-6 text-center">
+          <ImageIcon className="h-8 w-8 text-primary/30" />
+          <h2 className="mt-3 text-base font-bold text-primary">{hasFilters ? 'No matching images' : libraryView === 'uploads' ? 'No uploaded images yet' : 'No images found'}</h2>
+          <p className="mt-1 max-w-sm text-sm text-primary/55">{hasFilters ? 'Try a different search or category.' : 'Upload an image to add it to the library.'}</p>
+          {hasFilters ? (
+            <button type="button" onClick={() => { setSearchQuery(''); setFilterCategory(''); }} className="mt-4 text-sm font-bold text-primary underline underline-offset-4">Clear filters</button>
+          ) : libraryView === 'uploads' ? (
+            <Button onClick={() => { setMessage({ type: '', text: '' }); resetForm(); setShowForm(true); }} className="mt-4" size="sm" icon={Upload}>Upload image</Button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filteredMedia.map((item) => (
+            <article key={item._id} className="overflow-hidden rounded-xl border border-primary/10 bg-white shadow-sm transition-shadow hover:shadow-md">
+              <div className="group relative aspect-[4/3] overflow-hidden bg-[#f1f3ee]">
+                {item.type === 'image' ? (
+                  <Image src={item.url} alt={item.alt || item.filename} fill unoptimized className="object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                ) : (
+                  <div className="flex h-full items-center justify-center"><ImageIcon className="h-10 w-10 text-primary/35" /></div>
+                )}
+                <span className="absolute left-3 top-3 rounded-md bg-white/95 px-2 py-1 text-[11px] font-bold text-primary shadow-sm">
+                  {item.isBuiltIn ? 'Site image' : 'Upload'}
+                </span>
+                {item.isBuiltIn && item.isOverridden && (
+                  <span className="absolute right-3 top-3 rounded-md bg-emerald-700 px-2 py-1 text-[11px] font-bold text-white shadow-sm">Replacement active</span>
+                )}
+              </div>
+
+              <div className="p-4">
+                <h2 className="truncate text-sm font-bold text-primary" title={item.filename}>{item.filename}</h2>
+                <div className="mt-1 flex min-h-5 items-center justify-between gap-2">
+                  <p className="truncate text-xs text-primary/55">{categories[item.category] || 'General site image'}</p>
+                  {item.isBuiltIn && <span className="shrink-0 text-[11px] font-medium text-primary/40">{item.isOverridden ? 'Custom image' : 'Original'}</span>}
+                </div>
+                {(item.caption || item.alt) && <p className="mt-2 line-clamp-2 min-h-9 text-xs leading-relaxed text-primary/60">{item.caption || item.alt}</p>}
+
+                {item.isBuiltIn ? (
+                  <div className="mt-4 flex gap-2 border-t border-primary/10 pt-3">
+                    <button type="button" onClick={() => editMedia(item)} className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-white hover:bg-[#164a36]" aria-label={`Replace ${item.filename}`}>
+                      <Upload className="h-3.5 w-3.5" /> Replace
+                    </button>
+                    {item.isOverridden && (
+                      <button type="button" onClick={() => restoreSiteAsset(item)} disabled={deletingId === item._id} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-primary/15 px-3 text-xs font-semibold text-primary/75 hover:bg-primary/5 disabled:opacity-50" aria-label={`Restore built-in image for ${item.filename}`}>
+                        <RotateCcw className="h-3.5 w-3.5" /> Restore
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-4 flex gap-2 border-t border-primary/10 pt-3">
+                    <button type="button" onClick={() => editMedia(item)} className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-primary/15 text-xs font-semibold text-primary hover:bg-primary/5" aria-label={`Edit ${item.filename}`}>
+                      <Edit className="h-3.5 w-3.5" /> Edit
+                    </button>
+                    <button type="button" onClick={() => handleDelete(item._id)} disabled={deletingId === item._id} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50" aria-label={`Delete ${item.filename}`}>
+                      <Trash2 className="h-3.5 w-3.5" /> {deletingId === item._id ? 'Deleting…' : 'Delete'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
       )}
 
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body">
-          <div className="flex flex-col md:flex-row gap-4 mb-6">
-            <div className="form-control flex-1">
-              <div className="input input-bordered flex items-center gap-2">
-                <Search className="w-4 h-4 text-primary/60" />
-                <input
-                  type="text"
-                  placeholder="Search filename, description, or alt text…"
-                  className="grow"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
+      <dialog
+        ref={formDialogRef}
+        aria-labelledby="media-form-title"
+        onClose={() => setShowForm(false)}
+        onClick={(event) => { if (event.target === event.currentTarget) setShowForm(false); }}
+        className="admin-media-dialog max-h-[90dvh] w-[calc(100vw_-_1.5rem)] max-w-xl overflow-hidden rounded-2xl border border-primary/10 bg-white p-0 text-primary shadow-2xl"
+      >
+        {showForm && (
+          <div className="flex max-h-[90dvh] flex-col">
+            <header className="flex items-start justify-between gap-4 border-b border-primary/10 px-5 py-4 sm:px-6">
+              <div>
+                <h2 id="media-form-title" className="text-xl font-black tracking-[-0.03em]">
+                  {editingMedia?.isBuiltIn ? 'Replace site image' : editingMedia ? 'Edit image' : 'Upload image'}
+                </h2>
+                <p className="mt-1 text-sm text-primary/55">
+                  {editingMedia?.isBuiltIn ? 'This replacement appears wherever the site uses this image.' : editingMedia ? 'Update the image details in your library.' : 'Add an image to the media library.'}
+                </p>
               </div>
-            </div>
-            <select
-              className="select select-bordered"
-              value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value)}
-            >
-                  <option value="">All Categories</option>
-                  <option value="hero">Homepage hero</option>
-                  <option value="volunteer">Volunteer section</option>
-                  <option value="rescue">Rescue stories</option>
-                  <option value="animal">Animal profiles</option>
-                  <option value="event">Events</option>
-                  <option value="general">General site images</option>
-                  <option value="blog">Blog</option>
-            </select>
-          </div>
+              <button type="button" autoFocus onClick={resetForm} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/5 text-primary/65 hover:bg-primary/10 hover:text-primary" aria-label="Close media form">
+                <X className="h-4 w-4" />
+              </button>
+            </header>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredMedia.length === 0 ? (
-              <div className="col-span-full text-center text-primary/60 py-12">
-                No media found in this category.
-              </div>
-            ) : (
-              filteredMedia.map((item) => (
-                <div key={item._id} className="card bg-base-200 shadow-sm">
-                  <div className="aspect-square bg-base-300 relative">
-                    {item.type === 'image' ? (
-                      <Image src={item.url} alt={item.alt || item.filename} fill unoptimized className="object-cover" />
+            <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+              <div className="overflow-y-auto px-5 py-5 sm:px-6">
+                {message.text && (
+                  <div role={message.type === 'error' ? 'alert' : 'status'} className={`mb-4 rounded-lg px-3 py-2.5 text-sm ${message.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
+                    {message.text}
+                  </div>
+                )}
+
+                {editingMedia?.isBuiltIn ? (
+                  <div className="mb-4 rounded-lg bg-primary/5 px-3 py-2.5 text-sm text-primary/75">
+                    <span className="font-semibold">Site image:</span> {editingMedia.filename}
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-sm font-semibold text-primary">
+                      Filename
+                      <input type="text" name="filename" value={formData.filename} onChange={handleChange} required className="input input-bordered mt-1.5 h-11 w-full rounded-lg bg-white text-sm font-normal" placeholder="animal-photo.jpg" />
+                    </label>
+                    <label className="block text-sm font-semibold text-primary">
+                      Category
+                      <select name="category" value={formData.category} onChange={handleChange} className="select select-bordered mt-1.5 h-11 w-full rounded-lg bg-white text-sm font-normal">
+                        {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                <div className="mt-4">
+                  <span className="block text-sm font-semibold text-primary">Image</span>
+                  <div className="mt-1.5 rounded-xl border border-primary/10 bg-[#f8f6f0] p-3">
+                    {formData.url || editingMedia?.isBuiltIn ? (
+                      <div className="relative aspect-video overflow-hidden rounded-lg bg-primary/5">
+                        <Image src={formData.url || editingMedia.url} alt={formData.alt || formData.filename || 'Media preview'} fill unoptimized className="object-contain" />
+                      </div>
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <ImageIcon className="w-12 h-12 text-primary/40" />
+                      <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-primary/20 text-sm text-primary/45">
+                        <ImageIcon className="h-8 w-8" />
+                        Choose an image to preview it here
                       </div>
                     )}
-                    <div className={`absolute top-2 right-2 badge badge-sm ${item.isBuiltIn ? 'badge-neutral' : 'badge-primary'}`}>
-                      {item.isBuiltIn ? (item.isOverridden ? 'Custom replacement' : 'Built-in image') : 'Uploaded image'}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs text-primary/50">JPG, PNG, WebP or GIF · under 8 MB</p>
+                      <label htmlFor="media-image-file" className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-primary/20 bg-white px-3 text-xs font-bold text-primary hover:bg-primary/5 ${uploadingImage ? 'pointer-events-none opacity-50' : ''}`}>
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploadingImage ? 'Uploading…' : formData.url ? 'Choose another' : editingMedia?.isBuiltIn ? 'Upload replacement' : 'Choose image'}
+                      </label>
+                      <input id="media-image-file" type="file" accept="image/*" className="sr-only" disabled={uploadingImage} onChange={(event) => handleImageUpload(event.target.files?.[0])} />
                     </div>
                   </div>
-                  <div className="card-body p-4">
-                    <p className="text-sm font-medium text-primary truncate">{item.filename}</p>
-                    <p className="text-xs text-primary/60">{({ hero: 'Homepage hero', volunteer: 'Volunteer section', rescue: 'Rescue stories', animal: 'Animal profiles', event: 'Events', general: 'General site image', blog: 'Blog' })[item.category] || 'General site image'}</p>
-                    {item.isBuiltIn ? (
-                      <div className="mt-3 flex gap-2">
-                        <button onClick={() => editMedia(item)} className="btn btn-xs btn-ghost flex-1 text-primary" aria-label={`Replace ${item.filename}`}>Replace image</button>
-                        {item.isOverridden && <button onClick={() => restoreSiteAsset(item)} disabled={deletingId === item._id} className="btn btn-xs btn-ghost text-primary/70">Restore original</button>}
-                      </div>
-                    ) : (
-                      <div className="flex gap-2 mt-3">
-                        <button
-                          onClick={() => editMedia(item)}
-                          className="btn btn-xs btn-ghost flex-1 text-primary"
-                          aria-label={`Edit ${item.filename}`}
-                          title="Edit image details"
-                        >
-                          <Edit className="w-3 h-3" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item._id)}
-                          disabled={deletingId === item._id}
-                          className="btn btn-xs btn-ghost text-error"
-                          aria-label={`Delete ${item.filename}`}
-                          title="Delete uploaded image"
-                        >
-                          {deletingId === item._id ? '...' : <><Trash2 className="w-3 h-3" /><span>Delete</span></>}
-                        </button>
-                      </div>
-                    )}
-                  </div>
                 </div>
-              ))
-            )}
+
+                {!editingMedia?.isBuiltIn && (
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <label className="block text-sm font-semibold text-primary">
+                      Alt text <span className="font-normal text-primary/45">(optional)</span>
+                      <input type="text" name="alt" value={formData.alt} onChange={handleChange} className="input input-bordered mt-1.5 h-11 w-full rounded-lg bg-white text-sm font-normal" placeholder="Describe the image" />
+                    </label>
+                    <label className="block text-sm font-semibold text-primary">
+                      Caption <span className="font-normal text-primary/45">(optional)</span>
+                      <input type="text" name="caption" value={formData.caption} onChange={handleChange} className="input input-bordered mt-1.5 h-11 w-full rounded-lg bg-white text-sm font-normal" placeholder="Add a short caption" />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <footer className="flex flex-wrap justify-end gap-2 border-t border-primary/10 px-5 py-4 sm:px-6">
+                <Button type="button" variant="ghost" size="sm" onClick={resetForm}>Cancel</Button>
+                <Button type="submit" variant="primary" size="sm" icon={Upload} loading={submitting} disabled={uploadingImage}>
+                  {editingMedia?.isBuiltIn ? 'Replace site image' : editingMedia ? 'Save changes' : 'Add to library'}
+                </Button>
+              </footer>
+            </form>
           </div>
-        </div>
-      </div>
+        )}
+      </dialog>
     </div>
   );
 }

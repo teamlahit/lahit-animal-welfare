@@ -1,12 +1,25 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Check, X, Trash2, Mail, Phone, MapPin, Heart } from 'lucide-react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { Check, X, Trash2, Mail, Phone, MapPin, Heart, Search, UserRound, Clock3, ArrowUpRight, Copy } from 'lucide-react';
+
+function formatApplicationDate(value) {
+  if (!value) return 'Date unavailable';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Date unavailable';
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+}
 
 export default function AdminVolunteers() {
   const [volunteers, setVolunteers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [activeVolunteer, setActiveVolunteer] = useState(null);
+  const [actionMessage, setActionMessage] = useState('');
+  const detailDialogRef = useRef(null);
+  const deleteDialogRef = useRef(null);
+  const resendDialogRef = useRef(null);
   const [processingId, setProcessingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -20,15 +33,38 @@ export default function AdminVolunteers() {
     fetchVolunteers();
   }, []);
 
+  useEffect(() => {
+    const dialog = detailDialogRef.current;
+    if (!dialog) return;
+    if (activeVolunteer && !dialog.open) dialog.showModal();
+    if (!activeVolunteer && dialog.open) dialog.close();
+  }, [activeVolunteer]);
+
+  useEffect(() => {
+    const deleteDialog = deleteDialogRef.current;
+    const resendDialog = resendDialogRef.current;
+    if (deleteDialog) {
+      if (deleteTarget && !deleteDialog.open) deleteDialog.showModal();
+      if (!deleteTarget && deleteDialog.open) deleteDialog.close();
+    }
+    if (resendDialog) {
+      if (resendTarget && !resendDialog.open) resendDialog.showModal();
+      if (!resendTarget && resendDialog.open) resendDialog.close();
+    }
+  }, [deleteTarget, resendTarget]);
+
   async function fetchVolunteers() {
     try {
       const res = await fetch('/api/volunteers');
       const data = await res.json();
       if (data.success) {
         setVolunteers(data.data);
+      } else {
+        setActionMessage(data.error || 'Could not load volunteer applications. Try refreshing the page.');
       }
     } catch (error) {
       console.error('Error fetching volunteers:', error);
+      setActionMessage('Could not load volunteer applications. Try refreshing the page.');
     } finally {
       setLoading(false);
     }
@@ -36,6 +72,7 @@ export default function AdminVolunteers() {
 
   async function updateStatus(id, status) {
     setProcessingId(id);
+    setActionMessage('');
     const previousStatus = volunteers.find(v => v._id === id)?.status;
     setVolunteers(prev => prev.map(v => 
       v._id === id ? { ...v, status } : v
@@ -52,12 +89,14 @@ export default function AdminVolunteers() {
         setVolunteers(prev => prev.map(v => 
           v._id === id ? { ...v, status: previousStatus } : v
         ));
+        setActionMessage(data.error || 'Could not update this application.');
       } else window.dispatchEvent(new Event('volunteers-changed'));
     } catch (error) {
       console.error('Error updating status:', error);
       setVolunteers(prev => prev.map(v => 
         v._id === id ? { ...v, status: previousStatus } : v
       ));
+      setActionMessage('Could not update this application.');
     } finally {
       setProcessingId(null);
     }
@@ -67,6 +106,7 @@ export default function AdminVolunteers() {
     setInvitingId(id);
     setInviteLink(null);
     setInviteMessage({ type: '', text: '' });
+    setActionMessage('');
     try {
       const res = await fetch(`/api/volunteers/${id}`, {
         method: 'PATCH',
@@ -100,6 +140,7 @@ export default function AdminVolunteers() {
     setResendingId(id);
     setInviteLink(null);
     setInviteMessage({ type: '', text: '' });
+    setActionMessage('');
     try {
       const res = await fetch(`/api/volunteers/${id}`, {
         method: 'PATCH',
@@ -130,6 +171,7 @@ export default function AdminVolunteers() {
 
   async function deleteVolunteer(id) {
     setDeletingId(id);
+    setActionMessage('');
     
     try {
       const res = await fetch(`/api/volunteers/${id}`, {
@@ -139,9 +181,12 @@ export default function AdminVolunteers() {
       if (data.success) {
         setVolunteers(prev => prev.filter(v => v._id !== id));
         window.dispatchEvent(new Event('volunteers-changed'));
+      } else {
+        setActionMessage(data.error || 'Could not remove this volunteer.');
       }
     } catch (error) {
       console.error('Error deleting volunteer:', error);
+      setActionMessage('Could not remove this volunteer.');
     } finally {
       setDeletingId(null);
     }
@@ -151,288 +196,309 @@ export default function AdminVolunteers() {
     setDeleteTarget(volunteer);
   }
 
-  const filteredVolunteers = filter === 'all' 
-    ? volunteers 
-    : volunteers.filter(v => v.status === filter);
+  async function copyInviteLink() {
+    if (!inviteLink || typeof window === 'undefined') return;
+    const url = inviteLink.startsWith('http') ? inviteLink : `${window.location.origin}${inviteLink}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setInviteMessage({ type: 'success', text: 'Account setup link copied.' });
+    } catch {
+      setInviteMessage({ type: 'error', text: 'Could not copy the setup link. Select and copy it manually.' });
+    }
+  }
 
-  const statusColors = {
-    pending: 'badge-warning',
-    contacted: 'badge-info',
-    approved: 'badge-success',
-    rejected: 'badge-error'
+  const statusLabels = { all: 'All applications', pending: 'Pending', contacted: 'Contacted', approved: 'Approved', rejected: 'Rejected' };
+  const statusClasses = {
+    pending: 'bg-amber-100 text-amber-800',
+    contacted: 'bg-sky-100 text-sky-800',
+    approved: 'bg-emerald-100 text-emerald-800',
+    rejected: 'bg-stone-100 text-stone-700',
   };
+  const statusCounts = useMemo(() => {
+    const counts = { all: volunteers.length, pending: 0, contacted: 0, approved: 0, rejected: 0 };
+    volunteers.forEach((volunteer) => {
+      if (counts[volunteer.status] !== undefined) counts[volunteer.status] += 1;
+    });
+    return counts;
+  }, [volunteers]);
+  const filteredVolunteers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return volunteers.filter((volunteer) => {
+      const matchesStatus = filter === 'all' || volunteer.status === filter;
+      const searchable = [volunteer.name, volunteer.email, volunteer.phone, volunteer.location, volunteer.interest, volunteer.message]
+        .flatMap((value) => Array.isArray(value) ? value : [value])
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+      return matchesStatus && (!query || searchable);
+    });
+  }, [filter, search, volunteers]);
+  const selectedVolunteer = activeVolunteer
+    ? volunteers.find((volunteer) => volunteer._id === activeVolunteer._id) || activeVolunteer
+    : null;
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-primary">Loading...</div>
+      <div className="space-y-5" aria-label="Loading volunteer applications">
+        <div className="h-12 w-64 animate-pulse rounded-lg bg-primary/10" />
+        <div className="h-16 animate-pulse rounded-xl bg-primary/5" />
+        {[0, 1, 2].map((item) => <div key={item} className="h-40 animate-pulse rounded-xl bg-primary/5" />)}
       </div>
     );
   }
 
+  const inviteUrl = inviteLink
+    ? inviteLink.startsWith('http') ? inviteLink : typeof window !== 'undefined' ? `${window.location.origin}${inviteLink}` : inviteLink
+    : '';
+  const hasFilters = Boolean(search.trim() || filter !== 'all');
+
   return (
-    <div>
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
-        <h1 className="text-3xl font-bold text-primary">Volunteer Applications</h1>
-        <div
-          role="tablist"
-          aria-label="Filter volunteer applications"
-          className="flex w-full max-w-full gap-1 overflow-x-auto rounded-2xl border border-base-300 bg-base-100 p-1 shadow-sm md:w-auto"
-        >
-          {['all', 'pending', 'contacted', 'approved', 'rejected'].map(status => (
-            <button
-              key={status}
-              onClick={() => setFilter(status)}
-              role="tab"
-              aria-selected={filter === status}
-              className={`min-h-10 shrink-0 rounded-xl border-0 px-4 text-xs font-bold capitalize transition-all ${
-                filter === status
-                  ? 'bg-primary text-primary-content shadow-sm'
-                  : 'bg-transparent text-primary/60 hover:bg-base-200 hover:text-primary'
-              }`}
-            >
-              {status}
-            </button>
-          ))}
+    <div className="space-y-6">
+      <header className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-3xl font-black tracking-[-0.055em] text-primary sm:text-4xl">Volunteer applications</h1>
+          <p className="mt-1 text-sm text-primary/55">Review applications and manage volunteer account access.</p>
         </div>
-      </div>
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+          {statusCounts.pending} pending review
+        </p>
+      </header>
 
-      {inviteLink && (
-        <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 mb-6">
-          <p className="text-sm font-semibold text-primary">Volunteer approved. Share this link so they can set their password:</p>
-          <div className="mt-2 flex items-center gap-2">
-            <a href={inviteLink} target="_blank" rel="noreferrer" className="truncate text-accent break-all font-medium">
-              {typeof window !== 'undefined' ? window.location.origin + inviteLink : inviteLink}
-            </a>
-            <button
-              onClick={() => { if (typeof window !== 'undefined') navigator.clipboard.writeText(window.location.origin + inviteLink); }}
-              className="btn btn-xs btn-ghost btn-square"
-              title="Copy link"
-            >
-              copy
-            </button>
+      {actionMessage && (
+        <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span>{actionMessage}</span>
+          <button type="button" onClick={() => setActionMessage('')} className="shrink-0 font-bold underline underline-offset-2">Dismiss</button>
+        </div>
+      )}
+
+      {inviteMessage.text && (
+        <section role={inviteMessage.type === 'error' ? 'alert' : 'status'} className={`rounded-xl border p-4 ${inviteMessage.type === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm font-semibold">{inviteMessage.text}</p>
+            <button type="button" onClick={() => { setInviteMessage({ type: '', text: '' }); setInviteLink(null); }} className="text-xs font-bold underline underline-offset-2">Dismiss</button>
           </div>
-        </div>
-      )}
-
-      {inviteMessage.text && !inviteLink && (
-        <div className={`mb-6 rounded-2xl border p-4 text-sm font-semibold ${inviteMessage.type === 'error' ? 'border-error/20 bg-error/10 text-error' : 'border-success/20 bg-success/10 text-success'}`}>
-          {inviteMessage.text}
-        </div>
-      )}
-
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body">
-          {filteredVolunteers.length === 0 ? (
-            <div className="text-center text-primary/60 py-8">
-              No volunteer applications found.
-            </div>
-          ) : (
-            <div className="divide-y divide-base-300">
-              {filteredVolunteers.map((volunteer) => (
-                <div key={volunteer._id} className="py-6">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-4 mb-2">
-                        <h3 className="text-lg font-bold text-primary">{volunteer.name}</h3>
-                        <span className={`badge ${statusColors[volunteer.status] || 'badge-neutral'} badge-sm`}>
-                          {volunteer.status}
-                        </span>
-                      </div>
-                      
-                      <div className="flex flex-wrap gap-4 text-sm text-primary/70">
-                        <a href={`mailto:${volunteer.email}`} className="flex items-center gap-1 hover:text-primary">
-                          <Mail className="w-4 h-4" />
-                          {volunteer.email}
-                        </a>
-                        <a href={`tel:${volunteer.phone}`} className="flex items-center gap-1 hover:text-primary">
-                          <Phone className="w-4 h-4" />
-                          {volunteer.phone}
-                        </a>
-                        <span className="flex items-center gap-1">
-                          <MapPin className="w-4 h-4" />
-                          {volunteer.location}
-                        </span>
-                      </div>
-
-                      <div className="mt-2 flex items-center gap-2">
-                        <Heart className="w-4 h-4 text-primary" />
-                        <span className="text-sm text-primary/70">{Array.isArray(volunteer.interest) ? volunteer.interest.join(', ') : volunteer.interest}</span>
-                      </div>
-
-                      {volunteer.message && (
-                        <p className="mt-2 text-sm text-primary/60 italic">
-                          &quot;{volunteer.message}&quot;
-                        </p>
-                      )}
-
-                      <p className="mt-2 text-xs text-primary/40">
-                        Applied on: {new Date(volunteer.createdAt).toLocaleDateString()}
-                      </p>
-                    </div>
-
-                    <div className="flex gap-2">
-                      {volunteer.status === 'pending' && (
-                        <button
-                          onClick={() => updateStatus(volunteer._id, 'contacted')}
-                          disabled={processingId === volunteer._id}
-                          className="btn btn-sm btn-info"
-                          title="Mark contacted"
-                        >
-                          <Phone className="w-4 h-4" />
-                        </button>
-                      )}
-                      {(volunteer.status === 'pending' || volunteer.status === 'contacted') && (
-                        <>
-                           <button
-                             onClick={() => approveAndInvite(volunteer._id)}
-                             disabled={processingId === volunteer._id || invitingId === volunteer._id}
-                             className="btn btn-sm btn-success"
-                             title="Approve and issue credentials"
-                           >
-                             {invitingId === volunteer._id ? (
-                               <span className="loading loading-spinner loading-sm" />
-                             ) : (
-                               <Check className="w-4 h-4" />
-                             )}
-                          </button>
-                          <button
-                            onClick={() => updateStatus(volunteer._id, 'rejected')}
-                            disabled={processingId === volunteer._id}
-                            className="btn btn-sm btn-error"
-                            title="Reject"
-                          >
-                            {processingId === volunteer._id ? (
-                              <span className="loading loading-spinner loading-sm" />
-                            ) : (
-                              <X className="w-4 h-4" />
-                            )}
-                          </button>
-                        </>
-                      )}
-                      {volunteer.status === 'approved' && (
-                        <button
-                          onClick={() => {
-                            setResendTarget(volunteer);
-                          }}
-                          disabled={resendingId === volunteer._id}
-                          className="btn btn-sm btn-ghost"
-                          title="Resend account setup email"
-                          aria-label="Resend account setup email"
-                        >
-                          {resendingId === volunteer._id ? <span className="loading loading-spinner loading-sm" /> : <Mail className="w-4 h-4" />}
-                        </button>
-                      )}
-                        {(volunteer.status === 'contacted' || volunteer.status === 'rejected' || volunteer.status === 'approved') && (
-                        <button
-                          onClick={() => openDeleteDialog(volunteer)}
-                          disabled={deletingId === volunteer._id}
-                          className="btn btn-sm btn-error"
-                          title="Remove"
-                        >
-                          {deletingId === volunteer._id ? (
-                            <span className="loading loading-spinner loading-sm" />
-                          ) : (
-                            <Trash2 className="w-4 h-4" />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
+          {inviteLink && (
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <a href={inviteLink} target="_blank" rel="noreferrer" className="min-w-0 flex-1 break-all rounded-lg border border-primary/10 bg-white px-3 py-2 text-sm text-primary underline decoration-primary/30 underline-offset-2">
+                {inviteUrl}
+              </a>
+              <button type="button" onClick={copyInviteLink} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-bold text-white hover:bg-[#164a36]">
+                <Copy className="h-4 w-4" /> Copy link
+              </button>
             </div>
           )}
-        </div>
+        </section>
+      )}
 
-        {deleteTarget && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setDeleteTarget(null)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="delete-volunteer-title"
-              className="w-full max-w-md rounded-2xl border border-base-300 bg-base-100 shadow-2xl"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="px-6 pb-4 pt-5">
-                <h3 id="delete-volunteer-title" className="text-xl font-semibold text-primary">
-                  Delete volunteer?
-                </h3>
-                <p className="mt-3 text-sm text-base-content/70">
-                  Are you sure you want to delete {deleteTarget.name}? This action cannot be undone.
-                </p>
-              </div>
-              <div className="flex justify-end gap-3 border-t border-base-200 bg-base-200/40 px-6 py-4">
-                <button type="button" className="btn btn-ghost" onClick={() => setDeleteTarget(null)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-error"
-                  disabled={deletingId === deleteTarget._id}
-                  onClick={() => {
-                    const target = deleteTarget;
-                    setDeleteTarget(null);
-                    deleteVolunteer(target._id);
-                  }}
-                >
-                  {deletingId === deleteTarget._id ? (
-                    <span className="loading loading-spinner loading-sm" />
-                  ) : (
-                    <Trash2 className="h-4 w-4" />
-                  )}
-                  Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+      <section className="flex flex-col gap-3 rounded-xl border border-primary/10 bg-white p-4 sm:flex-row sm:p-5" aria-label="Search and filter volunteer applications">
+        <label className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary/40" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search name, email, phone, or location"
+            aria-label="Search volunteer applications"
+            className="input input-bordered h-11 w-full rounded-lg bg-white pl-10 text-sm"
+          />
+        </label>
+        <label className="sm:w-56">
+          <span className="sr-only">Filter by application status</span>
+          <select value={filter} onChange={(event) => setFilter(event.target.value)} className="select select-bordered h-11 w-full rounded-lg bg-white text-sm">
+            {Object.entries(statusLabels).map(([status, label]) => (
+              <option key={status} value={status}>{label} ({statusCounts[status]})</option>
+            ))}
+          </select>
+        </label>
+      </section>
 
-        {resendTarget && (
-          <div
-            className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4"
-            onClick={() => setResendTarget(null)}
-          >
-            <div
-              className="w-full max-w-md rounded-2xl bg-base-100 p-6 shadow-xl"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <h3 className="text-lg font-bold text-primary">Resend credentials to {resendTarget.name}?</h3>
-              <p className="mt-3 text-sm text-primary/70">
-                A new set-password link will be emailed to {resendTarget.email}.
-              </p>
-              <p className="mt-3 rounded-xl bg-warning/10 p-3 text-xs font-semibold text-warning">
-                Warning: if this volunteer has already set a password, using the new link will reset it.
-              </p>
-              <div className="mt-6 flex justify-end gap-3">
-                <button type="button" onClick={() => setResendTarget(null)} className="btn btn-sm btn-ghost">
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = resendTarget;
-                    setResendTarget(null);
-                    resendInvite(target._id);
-                  }}
-                  disabled={resendingId === resendTarget._id}
-                  className="btn btn-sm btn-success"
-                >
-                  {resendingId === resendTarget._id ? (
-                    <span className="loading loading-spinner loading-sm" />
-                  ) : (
-                    <Mail className="w-4 h-4" />
-                  )}
-                  Send credentials
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-extrabold text-primary">{statusLabels[filter]}</h2>
+        <p className="text-sm text-primary/45" aria-live="polite">Showing {filteredVolunteers.length} of {volunteers.length}</p>
       </div>
+
+      {filteredVolunteers.length === 0 ? (
+        <div className="flex min-h-56 flex-col items-center justify-center rounded-xl border border-dashed border-primary/15 bg-white px-6 text-center">
+          <UserRound className="h-8 w-8 text-primary/30" />
+          <h2 className="mt-3 text-base font-bold text-primary">{hasFilters ? 'No matching applications' : 'No volunteer applications yet'}</h2>
+          <p className="mt-1 text-sm text-primary/55">{hasFilters ? 'Try another search or status filter.' : 'New volunteer submissions will appear here.'}</p>
+          {hasFilters && <button type="button" onClick={() => { setSearch(''); setFilter('all'); }} className="mt-4 text-sm font-bold text-primary underline underline-offset-4">Clear filters</button>}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredVolunteers.map((volunteer) => {
+            const interests = Array.isArray(volunteer.interest) ? volunteer.interest.join(', ') : volunteer.interest;
+            const rowBusy = processingId === volunteer._id || invitingId === volunteer._id || resendingId === volunteer._id || deletingId === volunteer._id;
+
+            return (
+              <article key={volunteer._id} className={`rounded-xl border bg-white p-4 shadow-sm sm:p-5 ${volunteer.status === 'pending' ? 'border-l-4 border-l-amber-500 border-y-amber-100 border-r-amber-100' : 'border-primary/10'}`}>
+                <button
+                  type="button"
+                  onClick={() => setActiveVolunteer(volunteer)}
+                  aria-label={`Open application details for ${volunteer.name}`}
+                  className="group block w-full rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-lg font-extrabold text-primary">{volunteer.name}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ${statusClasses[volunteer.status] || 'bg-stone-100 text-stone-700'}`}>
+                        {statusLabels[volunteer.status] || volunteer.status}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5 text-xs text-primary/45"><Clock3 className="h-3.5 w-3.5" />Applied {formatApplicationDate(volunteer.createdAt)}</span>
+                  </span>
+
+                  <span className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-primary/65">
+                    {volunteer.email && <span className="flex min-w-0 items-center gap-2 break-all"><Mail className="h-4 w-4 shrink-0 text-primary/40" />{volunteer.email}</span>}
+                    {volunteer.phone && <span className="flex items-center gap-2"><Phone className="h-4 w-4 shrink-0 text-primary/40" />{volunteer.phone}</span>}
+                    {volunteer.location && <span className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary/40" />{volunteer.location}</span>}
+                  </span>
+
+                  {interests && <span className="mt-3 flex items-start gap-2 text-sm text-primary/65"><Heart className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />{interests}</span>}
+                  {volunteer.message && <span className="mt-2 block truncate text-sm italic text-primary/55">&ldquo;{volunteer.message}&rdquo;</span>}
+                  <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-primary/50 transition-colors group-hover:text-primary">
+                    View full application <ArrowUpRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-primary/10 pt-3">
+                  {volunteer.status === 'pending' && (
+                    <button type="button" onClick={() => updateStatus(volunteer._id, 'contacted')} disabled={rowBusy} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-primary/15 px-3.5 text-sm font-semibold text-primary hover:bg-primary/5 disabled:opacity-50">
+                      <Phone className="h-4 w-4" /> Mark contacted
+                    </button>
+                  )}
+                  {(volunteer.status === 'pending' || volunteer.status === 'contacted') && (
+                    <>
+                      <button type="button" onClick={() => approveAndInvite(volunteer._id)} disabled={rowBusy} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
+                        {invitingId === volunteer._id ? <span className="loading loading-spinner loading-xs" /> : <Check className="h-4 w-4" />}
+                        Approve &amp; invite
+                      </button>
+                      <button type="button" onClick={() => updateStatus(volunteer._id, 'rejected')} disabled={rowBusy} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                        <X className="h-4 w-4" /> Reject
+                      </button>
+                    </>
+                  )}
+                  {volunteer.status === 'approved' && (
+                    <button type="button" onClick={() => setResendTarget(volunteer)} disabled={rowBusy} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-primary/15 px-3.5 text-sm font-semibold text-primary hover:bg-primary/5 disabled:opacity-50">
+                      <Mail className="h-4 w-4" /> Resend setup email
+                    </button>
+                  )}
+                  {['contacted', 'rejected', 'approved'].includes(volunteer.status) && (
+                    <button type="button" onClick={() => openDeleteDialog(volunteer)} disabled={rowBusy} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                      <Trash2 className="h-4 w-4" /> Remove
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <dialog
+        ref={detailDialogRef}
+        aria-labelledby="volunteer-detail-title"
+        onClose={() => setActiveVolunteer(null)}
+        onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+        className="admin-volunteer-dialog max-h-[90dvh] w-[calc(100vw_-_1.5rem)] max-w-2xl overflow-hidden rounded-2xl border border-primary/10 bg-white p-0 text-primary shadow-2xl"
+      >
+        {selectedVolunteer && (
+          <div className="flex max-h-[90dvh] flex-col">
+            <header className="flex items-start justify-between gap-4 border-b border-primary/10 px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <span className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide ${statusClasses[selectedVolunteer.status] || 'bg-stone-100 text-stone-700'}`}>
+                  {statusLabels[selectedVolunteer.status] || selectedVolunteer.status}
+                </span>
+                <h2 id="volunteer-detail-title" className="mt-2 text-xl font-black tracking-[-0.04em] sm:text-2xl">{selectedVolunteer.name}</h2>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-primary/50"><Clock3 className="h-3.5 w-3.5" />Applied {formatApplicationDate(selectedVolunteer.createdAt)}</p>
+              </div>
+              <button type="button" autoFocus onClick={() => detailDialogRef.current?.close()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/5 text-primary/65 hover:bg-primary/10 hover:text-primary" aria-label="Close application details">
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="overflow-y-auto px-5 py-5 sm:px-6">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary/45">Contact and interests</h3>
+              <dl className="mt-3 grid gap-4 rounded-xl bg-primary/[0.035] p-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-semibold text-primary/45">Email</dt>
+                  <dd className="mt-1 break-all text-sm font-medium text-primary">{selectedVolunteer.email || 'Not provided'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-primary/45">Phone</dt>
+                  <dd className="mt-1 text-sm font-medium text-primary">{selectedVolunteer.phone || 'Not provided'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-primary/45">Location</dt>
+                  <dd className="mt-1 flex items-start gap-2 text-sm font-medium text-primary"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />{selectedVolunteer.location || 'Not provided'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-primary/45">Interests</dt>
+                  <dd className="mt-1 flex items-start gap-2 text-sm font-medium text-primary"><Heart className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />{Array.isArray(selectedVolunteer.interest) ? selectedVolunteer.interest.join(', ') : selectedVolunteer.interest || 'Not provided'}</dd>
+                </div>
+              </dl>
+
+              {selectedVolunteer.message && (
+                <section className="mt-6" aria-labelledby="volunteer-message-heading">
+                  <h3 id="volunteer-message-heading" className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary/45">Applicant message</h3>
+                  <p className="mt-2 whitespace-pre-line break-words rounded-xl border border-primary/10 p-4 text-sm leading-relaxed text-primary/75">{selectedVolunteer.message}</p>
+                </section>
+              )}
+            </div>
+
+            <footer className="flex flex-wrap justify-end gap-2 border-t border-primary/10 px-5 py-4 sm:px-6">
+              {selectedVolunteer.phone && <a href={`tel:${selectedVolunteer.phone}`} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-white hover:bg-[#164a36]"><Phone className="h-4 w-4" /> Call</a>}
+              {selectedVolunteer.email && <a href={`mailto:${selectedVolunteer.email}`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-primary/15 px-4 text-sm font-bold text-primary hover:bg-primary/5"><Mail className="h-4 w-4" /> Email</a>}
+            </footer>
+          </div>
+        )}
+      </dialog>
+
+      <dialog
+        ref={deleteDialogRef}
+        aria-labelledby="delete-volunteer-title"
+        onClose={() => setDeleteTarget(null)}
+        onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+        className="admin-volunteer-dialog w-[calc(100vw_-_1.5rem)] max-w-md rounded-2xl border border-primary/10 bg-white p-0 text-primary shadow-2xl"
+      >
+        {deleteTarget && (
+          <div>
+            <div className="px-5 pb-4 pt-5 sm:px-6">
+              <h2 id="delete-volunteer-title" className="text-xl font-black">Remove volunteer application?</h2>
+              <p className="mt-3 text-sm leading-relaxed text-primary/65">This will permanently remove {deleteTarget.name}&rsquo;s volunteer application.</p>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-primary/10 bg-primary/[0.025] px-5 py-4 sm:px-6">
+              <button type="button" onClick={() => deleteDialogRef.current?.close()} className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold text-primary/65 hover:bg-primary/5">Cancel</button>
+              <button type="button" disabled={deletingId === deleteTarget._id} onClick={() => { const target = deleteTarget; setDeleteTarget(null); deleteVolunteer(target._id); }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50">
+                {deletingId === deleteTarget._id ? <span className="loading loading-spinner loading-xs" /> : <Trash2 className="h-4 w-4" />} Remove
+              </button>
+            </footer>
+          </div>
+        )}
+      </dialog>
+
+      <dialog
+        ref={resendDialogRef}
+        aria-labelledby="resend-volunteer-title"
+        onClose={() => setResendTarget(null)}
+        onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+        className="admin-volunteer-dialog w-[calc(100vw_-_1.5rem)] max-w-md rounded-2xl border border-primary/10 bg-white p-0 text-primary shadow-2xl"
+      >
+        {resendTarget && (
+          <div>
+            <div className="px-5 pb-4 pt-5 sm:px-6">
+              <h2 id="resend-volunteer-title" className="text-xl font-black">Resend setup email?</h2>
+              <p className="mt-3 text-sm leading-relaxed text-primary/65">A new set-password link will be emailed to {resendTarget.email}.</p>
+              <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs font-semibold leading-relaxed text-amber-900">If this volunteer already set a password, using the new link will reset it.</p>
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-primary/10 bg-primary/[0.025] px-5 py-4 sm:px-6">
+              <button type="button" onClick={() => resendDialogRef.current?.close()} className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold text-primary/65 hover:bg-primary/5">Cancel</button>
+              <button type="button" disabled={resendingId === resendTarget._id} onClick={() => { const target = resendTarget; setResendTarget(null); resendInvite(target._id); }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-white hover:bg-[#164a36] disabled:opacity-50">
+                {resendingId === resendTarget._id ? <span className="loading loading-spinner loading-xs" /> : <Mail className="h-4 w-4" />} Send setup email
+              </button>
+            </footer>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }

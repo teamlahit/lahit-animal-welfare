@@ -3,9 +3,26 @@ import connectDB from '@/lib/mongodb';
 import Rescue from '@/models/Rescue';
 import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
 import { apiErrorResponse } from '@/lib/api-error';
-import { PUBLIC_CACHE_CONTROL, PRIVATE_CACHE_CONTROL } from '@/lib/cache-headers';
+import { PRIVATE_CACHE_CONTROL } from '@/lib/cache-headers';
 
 export const dynamic = 'force-dynamic';
+
+const REQUIRED_RESCUE_FIELDS = {
+  name: 'animal name',
+  type: 'animal type',
+  location: 'location',
+  date: 'date',
+  beforeImage: 'before image',
+  afterImage: 'after image',
+  story: 'story',
+};
+const RESCUE_TYPES = ['Dog', 'Cat', 'Cow', 'Bird', 'Monkey', 'Other'];
+
+function missingRescueFields(rescue) {
+  return Object.entries(REQUIRED_RESCUE_FIELDS)
+    .filter(([field]) => !String(rescue[field] || '').trim())
+    .map(([, label]) => label);
+}
 
 export async function GET(request, { params }) {
   try {
@@ -19,7 +36,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, error: 'Not authorized' }, { status: 401 });
     }
     return NextResponse.json({ success: true, data: rescue }, {
-      headers: { 'Cache-Control': rescue.published ? PUBLIC_CACHE_CONTROL : PRIVATE_CACHE_CONTROL },
+      headers: { 'Cache-Control': PRIVATE_CACHE_CONTROL },
     });
   } catch (error) {
     return apiErrorResponse(error);
@@ -32,11 +49,30 @@ export async function PUT(request, { params }) {
     await connectDB();
     const { id } = await params;
     const body = await request.json();
-    body.updatedAt = new Date();
-    const rescue = await Rescue.findByIdAndUpdate(id, body, { returnDocument: 'after', runValidators: true });
-    if (!rescue) {
+    const existingRescue = await Rescue.findById(id).lean();
+    if (!existingRescue) {
       return NextResponse.json({ success: false, error: 'Rescue not found' }, { status: 404 });
     }
+
+    const updates = { ...body, updatedAt: new Date() };
+    if (body.published !== undefined) {
+      updates.published = body.published === true || body.published === 'true';
+    }
+    const nextRescue = { ...existingRescue, ...updates };
+    if (nextRescue.type && !RESCUE_TYPES.includes(nextRescue.type)) {
+      return NextResponse.json({ success: false, error: 'Choose a valid animal type.' }, { status: 400 });
+    }
+    if (nextRescue.published) {
+      const missingFields = missingRescueFields(nextRescue);
+      if (missingFields.length) {
+        return NextResponse.json({
+          success: false,
+          error: `Complete these fields before publishing: ${missingFields.join(', ')}.`,
+        }, { status: 400 });
+      }
+    }
+
+    const rescue = await Rescue.findByIdAndUpdate(id, updates, { returnDocument: 'after', runValidators: false });
     return NextResponse.json({ success: true, data: rescue });
   } catch (error) {
     return apiErrorResponse(error);

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Trash2, Edit, Eye, EyeOff, FileText } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Trash2, Edit, FileText } from 'lucide-react';
 import Image from 'next/image';
 import Button from '@/components/ui/Button';
 import { uploadImage } from '@/lib/upload-image';
@@ -12,6 +12,7 @@ export default function AdminBlogs() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingBlog, setEditingBlog] = useState(null);
+  const submitIntent = useRef('draft');
   const [formData, setFormData] = useState({
     title: '',
     excerpt: '',
@@ -20,7 +21,7 @@ export default function AdminBlogs() {
     author: 'Admin',
     category: 'General',
     tags: '',
-    published: true,
+    published: false,
     featured: false
   });
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -58,11 +59,36 @@ export default function AdminBlogs() {
   async function handleSubmit(e) {
     e.preventDefault();
     setMessage({ type: '', text: '' });
+
+    const published = submitIntent.current === 'publish';
+    submitIntent.current = 'draft';
+    const requiredFields = [
+      ['title', 'title'],
+      ['excerpt', 'excerpt'],
+      ['content', 'content'],
+    ];
+    const missingFields = requiredFields
+      .filter(([field]) => !String(formData[field] || '').trim())
+      .map(([, label]) => label);
+
+    if (published && missingFields.length) {
+      setMessage({ type: 'error', text: `Complete these fields before publishing: ${missingFields.join(', ')}.` });
+      return;
+    }
+
+    const hasDraftContent = ['title', 'excerpt', 'content', 'coverImage', 'tags']
+      .some((field) => String(formData[field] || '').trim());
+    if (!published && !hasDraftContent) {
+      setMessage({ type: 'error', text: 'Add some post details before saving a draft.' });
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       const payload = {
         ...formData,
+        published,
         tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean)
       };
 
@@ -77,7 +103,7 @@ export default function AdminBlogs() {
       const data = await res.json();
 
       if (data.success) {
-        setMessage({ type: 'success', text: editingBlog ? 'Blog updated successfully!' : 'Blog added successfully!' });
+        setMessage({ type: 'success', text: published ? 'Blog post published.' : 'Blog post saved as a draft.' });
         fetchBlogs();
         resetForm();
       } else {
@@ -130,12 +156,16 @@ export default function AdminBlogs() {
         setBlogs(prev => prev.map(b => 
           b._id === blog._id ? { ...b, published: previousPublished } : b
         ));
+        setMessage({ type: 'error', text: data.error || 'Could not update the blog post status.' });
+      } else {
+        setMessage({ type: 'success', text: !blog.published ? 'Blog post published.' : 'Blog post saved as a draft.' });
       }
     } catch (error) {
       console.error('Error toggling publish:', error);
       setBlogs(prev => prev.map(b => 
         b._id === blog._id ? { ...b, published: previousPublished } : b
       ));
+      setMessage({ type: 'error', text: 'Could not update the blog post status.' });
     } finally {
       setTogglingId(null);
     }
@@ -168,9 +198,10 @@ export default function AdminBlogs() {
       author: 'Admin',
       category: 'General',
       tags: '',
-      published: true,
+      published: false,
       featured: false
     });
+    submitIntent.current = 'draft';
     setUploadingCoverImage(false);
   }
 
@@ -238,6 +269,7 @@ export default function AdminBlogs() {
             <h2 className="card-title text-primary">
               {editingBlog ? 'Edit Blog Post' : 'Add New Blog Post'}
             </h2>
+            <p className="text-sm text-primary/60">Save work privately as a draft. Title, excerpt, and content are required to publish.</p>
             <form onSubmit={handleSubmit}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="md:col-span-2">
@@ -247,7 +279,6 @@ export default function AdminBlogs() {
                     name="title"
                     value={formData.title}
                     onChange={handleChange}
-                    required
                     className="input input-bordered w-full"
                     placeholder="Enter blog title"
                   />
@@ -259,7 +290,6 @@ export default function AdminBlogs() {
                     name="excerpt"
                     value={formData.excerpt}
                     onChange={handleChange}
-                    required
                     rows={2}
                     className="textarea textarea-bordered w-full"
                     placeholder="Short summary of the post"
@@ -272,7 +302,6 @@ export default function AdminBlogs() {
                     name="content"
                     value={formData.content}
                     onChange={handleChange}
-                    required
                     rows={8}
                     className="textarea textarea-bordered w-full"
                     placeholder="Full blog content (HTML supported)"
@@ -362,16 +391,6 @@ export default function AdminBlogs() {
                 <label className="label cursor-pointer">
                   <input
                     type="checkbox"
-                    name="published"
-                    checked={formData.published}
-                    onChange={handleChange}
-                    className="checkbox checkbox-primary"
-                  />
-                  <span className="label-text ml-2">Published</span>
-                </label>
-                <label className="label cursor-pointer">
-                  <input
-                    type="checkbox"
                     name="featured"
                     checked={formData.featured}
                     onChange={handleChange}
@@ -381,13 +400,22 @@ export default function AdminBlogs() {
                 </label>
               </div>
               
-              <div className="mt-6 flex gap-3">
+              <div className="mt-6 flex flex-wrap gap-3">
                 <Button
                   type="submit"
                   variant="primary"
                   loading={submitting}
+                  onClick={() => { submitIntent.current = 'draft'; }}
                 >
-                  {editingBlog ? 'Update Post' : 'Add Post'}
+                  Save draft
+                </Button>
+                <Button
+                  type="submit"
+                  variant="success"
+                  loading={submitting}
+                  onClick={() => { submitIntent.current = 'publish'; }}
+                >
+                  Publish post
                 </Button>
                 <Button
                   type="button"
@@ -411,7 +439,7 @@ export default function AdminBlogs() {
                 <th className="text-primary">Category</th>
                 <th className="text-primary">Author</th>
                 <th className="text-primary">Featured</th>
-                <th className="text-primary">Published</th>
+                <th className="text-primary">Status</th>
                 <th className="text-primary">Date</th>
                 <th className="text-right text-primary">Actions</th>
               </tr>
@@ -420,7 +448,7 @@ export default function AdminBlogs() {
               {blogs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="text-center text-primary/60 py-8">
-                    No blog posts found. Add your first blog post!
+                    No blog posts yet. Save a draft or publish your first post.
                   </td>
                 </tr>
               ) : (
@@ -444,13 +472,19 @@ export default function AdminBlogs() {
                       )}
                     </td>
                     <td>
-                      <button
-                        onClick={() => togglePublish(blog)}
-                        disabled={togglingId === blog._id}
-                        className={`btn btn-sm ${blog.published ? 'btn-success' : 'btn-ghost'}`}
-                      >
-                        {togglingId === blog._id ? '...' : blog.published ? 'Yes' : 'No'}
-                      </button>
+                      <div className="flex flex-col items-start gap-1.5">
+                        <span className={`badge ${blog.published ? 'badge-success' : 'badge-ghost'}`}>
+                          {blog.published ? 'Published' : 'Draft'}
+                        </span>
+                        <button
+                          onClick={() => togglePublish(blog)}
+                          disabled={togglingId === blog._id}
+                          className="btn btn-xs btn-ghost"
+                          aria-label={blog.published ? `Unpublish ${blog.title}` : `Publish ${blog.title || 'draft'}`}
+                        >
+                          {togglingId === blog._id ? 'Updating…' : blog.published ? 'Unpublish' : 'Publish'}
+                        </button>
+                      </div>
                     </td>
                     <td className="text-primary/70 text-sm">
                       {new Date(blog.createdAt).toLocaleDateString()}

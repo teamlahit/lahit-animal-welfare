@@ -693,6 +693,21 @@ button {
 .admin-status-approved { background: #daf3de; color: #176331; }
 .admin-status-rejected { background: #ffe5dd; color: #a9381d; }
 
+.rescue-detail-dialog::backdrop {
+  background: rgba(11, 51, 36, 0.58);
+  backdrop-filter: blur(3px);
+}
+
+.admin-media-dialog::backdrop {
+  background: rgba(11, 51, 36, 0.58);
+  backdrop-filter: blur(3px);
+}
+
+.admin-volunteer-dialog::backdrop {
+  background: rgba(11, 51, 36, 0.58);
+  backdrop-filter: blur(3px);
+}
+
 .admin-empty {
   display: flex;
   min-height: 16rem;

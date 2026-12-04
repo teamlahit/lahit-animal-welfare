@@ -74,7 +74,7 @@ export default function UttarkashiPage() {
                 </div>
               </div>
             </section>
-            <p className="mt-8 text-sm leading-relaxed text-primary/65">LAHIT is a volunteer-led initiative and is not currently a registered NGO. See our <Link href="/blog/" className="font-semibold underline underline-offset-4">field notes</Link> for updates on our animal welfare work across Uttarakhand.</p>
+            <p className="mt-8 text-sm leading-relaxed text-primary/65">LAHIT is a volunteer-led initiative and is not currently a registered NGO. If you have found an animal in need, read our <Link href="/uttarkashi/injured-animal-guide/" className="font-semibold underline underline-offset-4">Uttarkashi injured-animal guide</Link> for practical next steps, or see our <Link href="/blog/" className="font-semibold underline underline-offset-4">field notes</Link> for updates on animal welfare work across Uttarakhand.</p>
           </Container>
         </section>
         <Footer />

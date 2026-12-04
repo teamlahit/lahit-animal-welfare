@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
+import { Check, CircleAlert, Globe2, Images, Landmark, MapPin, Share2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { uploadImage } from '@/lib/upload-image';
 import { siteAssetUrl } from '@/lib/site-assets';
@@ -397,117 +398,161 @@ export default function AdminSettings() {
   }
 
   const tabs = [
-    { id: 'site', label: 'Site Info' },
-    { id: 'hero', label: 'Homepage Hero' },
-    { id: 'donation', label: 'Bank & Payments' },
-    { id: 'social', label: 'Social Media' },
-    { id: 'programs', label: 'Programs & Locations' }
+    { id: 'site', label: 'Site info', description: 'Name and contact details', icon: Globe2 },
+    { id: 'hero', label: 'Homepage', description: 'Hero images and order', icon: Images },
+    { id: 'donation', label: 'Donations', description: 'Bank details and tiers', icon: Landmark },
+    { id: 'social', label: 'Social media', description: 'Links and homepage cards', icon: Share2 },
+    { id: 'programs', label: 'Programs', description: 'Activities and locations', icon: MapPin }
   ];
 
-  return (
-    <div>
-      <h1 className="text-3xl font-bold text-primary mb-8">Settings</h1>
+  function handleTabKeyDown(event, index) {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const nextIndex = event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? tabs.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    const nextTab = tabs[nextIndex];
+    setActiveTab(nextTab.id);
+    document.getElementById(`settings-tab-${nextTab.id}`)?.focus();
+  }
 
-      <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-primary/10 bg-base-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+  return (
+    <div className="mx-auto max-w-[1440px]">
+      <header className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-bold text-primary">Site settings</p>
-          <p className="mt-1 text-xs text-primary/55">Changes stay local until you save. Leaving this page will ask before discarding them.</p>
+          <p className="mb-2 text-[0.68rem] font-black uppercase tracking-[0.2em] text-secondary">Website configuration</p>
+          <h1 className="text-3xl font-black tracking-[-0.04em] text-primary sm:text-4xl">Settings</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-primary/60">Manage the details visitors see, the ways they can support LAHIT, and the content shown on your public website.</p>
         </div>
-        <span className={`inline-flex w-fit items-center rounded-full px-3 py-1 text-xs font-bold ${isDirty ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-          {isDirty ? 'Unsaved changes' : 'All changes saved'}
-        </span>
-      </div>
+        <div className={`flex w-fit items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold ${isDirty ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`} role="status" aria-live="polite">
+          {isDirty ? <CircleAlert size={15} /> : <Check size={15} />}
+          {isDirty ? 'Unsaved changes' : 'Everything is up to date'}
+        </div>
+      </header>
       
       {message.text && (
-        <div className={`alert mb-6 ${message.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+        <div className={`alert mb-6 ${message.type === 'success' ? 'alert-success' : 'alert-error'}`} role={message.type === 'error' ? 'alert' : 'status'}>
           <span>{message.text}</span>
         </div>
       )}
 
-      <div className="tabs tabs-boxed mb-6">
-        {tabs.map(tab => (
+      <div className="mb-5 rounded-2xl border border-primary/10 bg-base-100 p-2 shadow-sm" role="tablist" aria-label="Site settings sections">
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-5">
+        {tabs.map((tab, index) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
           <button
             key={tab.id}
+            id={`settings-tab-${tab.id}`}
             type="button"
+            role="tab"
+            aria-selected={isActive}
+            aria-controls={isActive ? `settings-panel-${tab.id}` : undefined}
+            tabIndex={isActive ? 0 : -1}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
             onClick={() => setActiveTab(tab.id)}
-            className={`tab ${activeTab === tab.id ? 'tab-active' : ''}`}
+            className={`group flex min-h-[68px] min-w-0 items-center gap-2 rounded-xl px-2.5 text-left transition-colors sm:gap-3 sm:px-3 ${isActive ? 'bg-primary text-primary-content shadow-sm' : 'text-primary/65 hover:bg-primary/[0.05] hover:text-primary'}`}
           >
-            {tab.label}
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${isActive ? 'bg-white/10 text-accent' : 'bg-primary/[0.05] text-primary/65 group-hover:text-primary'}`}><Icon size={17} strokeWidth={2} /></span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold">{tab.label}</span>
+              <span className={`mt-0.5 hidden text-[0.68rem] leading-4 sm:block ${isActive ? 'text-white/60' : 'text-primary/45'}`}>{tab.description}</span>
+            </span>
           </button>
-        ))}
+          );
+        })}
+        </div>
       </div>
       
-      <form onSubmit={handleSubmit} className="card bg-base-100 shadow-sm">
-        <div className="card-body">
+      <form onSubmit={handleSubmit} className="overflow-hidden rounded-3xl border border-primary/[0.08] bg-base-100 shadow-[0_18px_60px_rgba(13,58,41,0.07)]">
+        <div className={`p-5 sm:p-7 lg:p-9 ${isDirty ? 'pb-28 sm:pb-24' : ''}`} role="tabpanel" id={`settings-panel-${activeTab}`} aria-labelledby={`settings-tab-${activeTab}`} tabIndex={0}>
         {activeTab === 'site' && (
             <div>
-              <h2 className="text-xl font-bold text-primary mb-4">Site Information</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="mb-7 border-b border-primary/10 pb-5">
+                <p className="text-[0.65rem] font-black uppercase tracking-[0.18em] text-secondary">Public identity</p>
+                <h2 className="mt-1 text-xl font-black tracking-[-0.025em] text-primary">Site information</h2>
+                <p className="mt-1 text-sm text-primary/55">These details help visitors identify and contact your organisation.</p>
+              </div>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
                 <div>
-                  <label className="block text-sm font-medium text-primary mb-2">Site Name</label>
+                  <label htmlFor="site-name" className="mb-2 block text-sm font-bold text-primary">Site name</label>
                   <input
+                    id="site-name"
                     type="text"
                     name="siteName"
                     value={settings.siteName || ''}
                     onChange={handleChange}
-                    className="input input-bordered w-full"
+                    placeholder="Your organisation name"
+                    className="input input-bordered h-12 w-full bg-base-100 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
                   />
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-primary mb-2">Contact Email</label>
+                  <label htmlFor="contact-email" className="mb-2 block text-sm font-bold text-primary">Contact email</label>
                   <input
+                    id="contact-email"
                     type="email"
                     name="contactEmail"
                     value={settings.contactEmail || ''}
                     onChange={handleChange}
-                    className="input input-bordered w-full"
+                    placeholder="name@example.org"
+                    className="input input-bordered h-12 w-full bg-base-100 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
                   />
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-primary mb-2">Contact Phone</label>
+                  <label htmlFor="contact-phone" className="mb-2 block text-sm font-bold text-primary">Contact phone</label>
                   <input
-                    type="text"
+                    id="contact-phone"
+                    type="tel"
                     name="contactPhone"
                     value={settings.contactPhone || ''}
                     onChange={handleChange}
-                    className="input input-bordered w-full"
+                    placeholder="+91 98765 43210"
+                    className="input input-bordered h-12 w-full bg-base-100 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
                   />
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-primary mb-2">Address</label>
+                  <label htmlFor="site-address" className="mb-2 block text-sm font-bold text-primary">Address</label>
                   <input
+                    id="site-address"
                     type="text"
                     name="address"
                     value={settings.address || ''}
                     onChange={handleChange}
-                    className="input input-bordered w-full"
+                    placeholder="City, state"
+                    className="input input-bordered h-12 w-full bg-base-100 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
                   />
                 </div>
                 
                 <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-primary mb-2">Site Description</label>
+                  <label htmlFor="site-description" className="mb-2 block text-sm font-bold text-primary">Short description</label>
                   <textarea
+                    id="site-description"
                     name="siteDescription"
                     value={settings.siteDescription || ''}
                     onChange={handleChange}
-                    rows={3}
-                    className="textarea textarea-bordered w-full"
+                    rows={4}
+                    placeholder="A short introduction to your work and mission."
+                    className="textarea textarea-bordered min-h-28 w-full bg-base-100 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
                   />
+                  <p className="mt-1.5 text-xs text-primary/45">Keep this concise. It may be used in public site descriptions and search previews.</p>
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="flex items-center gap-3 cursor-pointer">
+                  <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-primary/10 bg-primary/[0.025] p-4 transition-colors hover:bg-primary/[0.045] sm:p-5">
                     <input
                       type="checkbox"
                       name="maintenanceMode"
                       checked={settings.maintenanceMode || false}
                       onChange={handleChange}
-                      className="checkbox checkbox-primary"
+                      className="checkbox checkbox-primary mt-0.5"
                     />
-                    <span className="text-primary"><strong className="block">Enable maintenance mode</strong><small className="mt-1 block font-normal text-primary/50">Replaces all public pages with a temporary notice. The admin panel remains available.</small></span>
+                    <span className="text-primary"><strong className="block text-sm">Maintenance mode</strong><small className="mt-1 block max-w-2xl text-xs leading-5 font-normal text-primary/55">Temporarily replaces public pages with a notice while keeping the admin panel available.</small></span>
                   </label>
                 </div>
               </div>
@@ -832,21 +877,22 @@ export default function AdminSettings() {
             </div>
           )}
           
-          <div className="mt-8">
-            {isDirty && (
-              <button type="button" onClick={discardChanges} className="mr-3 rounded-full px-5 py-3 text-sm font-bold text-primary/65 hover:bg-primary/5">
-                Discard changes
-              </button>
-            )}
-            <Button
-              type="submit"
-              variant="primary"
-              loading={saving}
-              disabled={!isDirty}
-            >
-              {saving ? 'Saving...' : isDirty ? 'Save Changes' : 'All Changes Saved'}
-            </Button>
-          </div>
+          {isDirty && (
+            <div className="fixed bottom-0 left-0 right-0 z-40 flex flex-col gap-3 border-t border-primary/10 bg-base-100/95 px-5 py-3 shadow-[0_-10px_30px_rgba(13,58,41,0.08)] backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:left-[280px] lg:px-10">
+              <div className="flex items-center gap-2 text-xs font-semibold text-primary/55" role="status" aria-live="polite">
+                <CircleAlert className="shrink-0 text-amber-600" size={16} />
+                <span>Your edits are kept here until you save.</span>
+              </div>
+              <div className="flex items-center gap-2 sm:gap-3">
+                <button type="button" onClick={discardChanges} disabled={saving} className="min-h-11 rounded-full px-4 text-sm font-bold text-primary/65 transition-colors hover:bg-primary/5 hover:text-primary disabled:opacity-40">
+                  Discard
+                </button>
+                <Button type="submit" variant="primary" size="sm" loading={saving} className="min-h-11 px-5">
+                  {saving ? 'Saving changes…' : 'Save changes'}
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </form>
     </div>

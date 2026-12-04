@@ -63,6 +63,7 @@ export default function Footer() {
                     src={siteAssetUrl('/lahit.png')}
                     alt="LAHIT Animal Welfare Logo"
                     fill
+                    unoptimized
                     className="object-cover"
                   />
                 </div>

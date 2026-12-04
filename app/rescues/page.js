@@ -3,19 +3,20 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft, Calendar, Loader2, MapPin } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calendar, Loader2, MapPin } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import Container from '@/components/ui/Container';
 import PublicSiteGate from '@/components/PublicSiteGate';
+import { getRescueStoryExcerpt } from '@/lib/rescue-story-content';
 
 function RescueCard({ story, featured = false }) {
   const [imgError, setImgError] = useState({ before: false, after: false });
 
   return (
-    <div className={`overflow-hidden rounded-[1.75rem] border border-primary/10 bg-base-100 shadow-[0_14px_40px_rgba(11,51,36,0.06)] ${featured ? 'lg:grid lg:grid-cols-[1.2fr_0.8fr]' : ''}`}>
-      <div className={`grid grid-cols-2 gap-2 p-3 ${featured ? 'lg:p-4' : ''}`}>
-        <div className={`relative overflow-hidden rounded-xl ${featured ? 'aspect-[4/3]' : 'aspect-square'}`}>
+    <article className={`overflow-hidden rounded-[1.75rem] border border-primary/10 bg-base-100 shadow-[0_14px_40px_rgba(11,51,36,0.06)] ${featured ? 'lg:grid lg:grid-cols-[1.05fr_0.95fr]' : ''}`}>
+      <div className={`grid grid-cols-2 gap-2 bg-primary/[0.025] p-3 ${featured ? 'lg:gap-3 lg:p-5' : ''}`}>
+        <div className={`relative aspect-square overflow-hidden rounded-xl ${featured ? 'lg:aspect-[4/3]' : ''}`}>
           <div className="absolute left-2 top-2 z-10 rounded-full bg-primary/80 px-2 py-1 text-[0.6rem] font-black uppercase tracking-[0.1em] text-white backdrop-blur-sm">
             Before
           </div>
@@ -27,7 +28,7 @@ function RescueCard({ story, featured = false }) {
             </div>
           )}
         </div>
-        <div className={`relative overflow-hidden rounded-xl ${featured ? 'aspect-[4/3]' : 'aspect-square'}`}>
+        <div className={`relative aspect-square overflow-hidden rounded-xl ${featured ? 'lg:aspect-[4/3]' : ''}`}>
           <div className="absolute left-2 top-2 z-10 rounded-full bg-primary px-2 py-1 text-[0.6rem] font-black uppercase tracking-[0.1em] text-white backdrop-blur-sm">
             After
           </div>
@@ -41,22 +42,25 @@ function RescueCard({ story, featured = false }) {
         </div>
       </div>
 
-      <div className={`p-5 ${featured ? 'lg:flex lg:flex-col lg:justify-center lg:p-7' : ''}`}>
-        <div className="mb-3 flex items-center gap-4 text-xs text-primary/60">
-          <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{story.location}</span>
-          <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{story.date}</span>
+      <div className={`p-5 sm:p-6 ${featured ? 'lg:flex lg:flex-col lg:justify-center lg:p-8' : ''}`}>
+        <span className="mb-3 inline-flex w-fit items-center rounded-full bg-secondary/10 px-3 py-1 text-[0.65rem] font-bold uppercase tracking-[0.12em] text-secondary">Rescue story</span>
+        <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-primary/60 sm:text-sm">
+          <span className="flex items-center gap-1"><MapPin className="h-4 w-4 shrink-0" />{story.location}</span>
+          <span className="flex items-center gap-1"><Calendar className="h-4 w-4 shrink-0" />{story.date}</span>
         </div>
         <h3 className={`${featured ? 'text-3xl sm:text-4xl' : 'text-2xl'} font-black tracking-[-0.045em] text-primary`}>
-          {story.name}
+          {`${story.name}’s rescue and recovery`}
         </h3>
-        <p className="mt-3 line-clamp-5 text-sm leading-relaxed text-primary/70">{story.story}</p>
+        <p className="mt-3 line-clamp-4 text-sm leading-6 text-primary/70 sm:text-base sm:leading-7">{getRescueStoryExcerpt(story.story)}</p>
 
-        <div className="mt-5 flex items-center justify-between border-t border-primary/10 pt-4">
-          <span className="badge badge-primary badge-outline">{story.type}</span>
-          <Link href="/" className="text-sm font-bold text-primary">Back to home</Link>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-primary/10 pt-4">
+          <span className="rounded-full border border-primary/20 px-3 py-1 text-xs font-semibold text-primary/75">{story.type}</span>
+          <Link href={`/rescues/${story._id}`} className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary/90">
+            Read full story <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -67,7 +71,7 @@ export default function RescueStoriesPage() {
   useEffect(() => {
     async function fetchRescues() {
       try {
-        const res = await fetch('/api/rescues');
+        const res = await fetch('/api/rescues?view=public-v2', { cache: 'no-store' });
         const data = await res.json();
         if (data.success) setRescues(data.data);
       } catch (error) {
