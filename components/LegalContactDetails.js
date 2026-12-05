@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { getClientJson } from '@/lib/client-fetch';
+import { PUBLIC_ADDRESS, PUBLIC_CONTACT_EMAIL } from '@/lib/site';
 
 const fallback = {
-  contactEmail: 'contact@lahit.org',
+  contactEmail: PUBLIC_CONTACT_EMAIL,
   contactPhone: '',
-  address: 'Dehradun, Uttarakhand, India',
+  address: PUBLIC_ADDRESS,
 };
 
 export default function LegalContactDetails({ variant = 'privacy' }) {

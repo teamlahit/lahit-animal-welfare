@@ -6,6 +6,7 @@ import { Check, CircleAlert, Globe2, Images, Landmark, MapPin, Share2 } from 'lu
 import Button from '@/components/ui/Button';
 import { uploadImage } from '@/lib/upload-image';
 import { siteAssetUrl } from '@/lib/site-assets';
+import { PUBLIC_ADDRESS, PUBLIC_CONTACT_EMAIL } from '@/lib/site';
 
 const defaultHeroImages = [
   { url: '/images/rescue-hero-v2.webp', alt: 'A LAHIT volunteer caring for a rescued dog in Uttarakhand', label: 'Rescue care' },
@@ -45,6 +46,8 @@ const donationIconOptions = [
 function normalizeSettings(data, currentHeroImages = defaultHeroImages) {
   return {
     ...data,
+    contactEmail: data.contactEmail || PUBLIC_CONTACT_EMAIL,
+    address: data.address || PUBLIC_ADDRESS,
     heroImages: Array.isArray(data.heroImages) ? data.heroImages : currentHeroImages.map(({ url, alt }) => ({ url, alt })),
     donationTiers: data.donationTiers || [],
     instagramPosts: (data.instagramPosts || []).map((post) => isInstagramUrl(post.image)
@@ -65,7 +68,7 @@ export default function AdminSettings() {
     siteDescription: '',
     contactEmail: '',
     contactPhone: '',
-    address: '',
+    address: PUBLIC_ADDRESS,
     facebook: '',
     instagram: '',
     youtube: '',

@@ -5,6 +5,7 @@ import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
 import { uploadImageSource } from '@/lib/cloudinary';
 import { PUBLIC_CACHE_CONTROL } from '@/lib/cache-headers';
 import { siteAssets } from '@/lib/site-assets';
+import { PUBLIC_ADDRESS, PUBLIC_CONTACT_EMAIL } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,14 +28,22 @@ export async function GET() {
       settings = await Settings.create({
         siteName: 'LAHIT - Animal Welfare',
         siteDescription: 'Helping animals in Uttarakhand',
-        contactEmail: 'contact@lahit.org',
+        contactEmail: PUBLIC_CONTACT_EMAIL,
         contactPhone: '',
-        address: '',
+        address: PUBLIC_ADDRESS,
         facebook: '',
         instagram: '',
         youtube: '',
         maintenanceMode: false
       });
+    } else if (/dehradun/i.test(settings.address || '')) {
+      // LAHIT is based in Uttarkashi; repair the old public setting without
+      // touching the site's other saved configuration.
+      settings = await Settings.findByIdAndUpdate(
+        settings._id,
+        { address: PUBLIC_ADDRESS },
+        { returnDocument: 'after' },
+      ).lean();
     }
     
     return NextResponse.json({ success: true, data: settings }, {

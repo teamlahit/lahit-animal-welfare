@@ -5,13 +5,18 @@ import Image from 'next/image';
 import { Mail, Phone, Wrench } from 'lucide-react';
 import { getClientJson } from '@/lib/client-fetch';
 import { siteAssetUrl } from '@/lib/site-assets';
+import { PUBLIC_CONTACT_EMAIL } from '@/lib/site';
 
 export default function PublicSiteGate({ children }) {
   const [settings, setSettings] = useState(null);
 
   useEffect(() => {
     getClientJson('/api/settings')
-      .then((data) => { if (data.success) setSettings(data.data); })
+      .then((data) => {
+        if (data.success) {
+          setSettings({ ...data.data, contactEmail: data.data.contactEmail || PUBLIC_CONTACT_EMAIL });
+        }
+      })
       .catch(() => {});
   }, []);
 

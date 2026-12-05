@@ -2,10 +2,28 @@
 
 import { useRef, useEffect, useState } from 'react';
 import { motion, useInView } from 'framer-motion';
-import { MapPin, Navigation, Loader2 } from 'lucide-react';
+import { MapPin, Navigation } from 'lucide-react';
 import Container from './ui/Container';
 import dynamic from 'next/dynamic';
 import { getClientJson } from '@/lib/client-fetch';
+
+function isPublicRescueLocation(location) {
+  const name = String(location?.name || '').trim();
+  if (!name || /^new rescue point(?:\s+\d+)?$/i.test(name)) return false;
+
+  const [latitude, longitude] = Array.isArray(location.coordinates)
+    ? location.coordinates.map(Number)
+    : [];
+  if (
+    !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+    !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+    (latitude === 0 && longitude === 0)
+  ) return false;
+
+  if (location.isBase === true) return true;
+  const animalsHelped = Number(location.animalsHelped);
+  return Number.isInteger(animalsHelped) && animalsHelped > 0;
+}
 
 // Dynamically import Leaflet components to avoid SSR issues
 const MapContainer = dynamic(
@@ -110,7 +128,9 @@ export default function RescueMap() {
     async function fetchSettings() {
       try {
         const data = await getClientJson('/api/settings');
-        if (data.success) setLocations(data.data.rescueLocations || []);
+        if (data.success) {
+          setLocations((data.data.rescueLocations || []).filter(isPublicRescueLocation));
+        }
       } catch (error) {
         console.error('Error fetching settings:', error);
       } finally {
@@ -119,6 +139,8 @@ export default function RescueMap() {
     }
     fetchSettings();
   }, []);
+
+  if (loading || locations.length === 0) return null;
 
   return (
     <section className="section-padding bg-white" ref={sectionRef}>
@@ -156,70 +178,56 @@ export default function RescueMap() {
             integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
             crossOrigin=""
           />
-          {loading ? (
-            <div className="w-full h-full bg-[#F2CDAC] rounded-3xl flex items-center justify-center">
-              <Loader2 className="w-8 h-8 animate-spin text-[#164020]" />
-            </div>
-          ) : locations.length > 0 ? (
-            <MapComponent locations={locations} />
-          ) : (
-            <div className="flex h-full items-center justify-center bg-base-200 p-6 text-center text-primary/60">
-              No rescue locations have been added yet.
-            </div>
-          )}
+          <MapComponent locations={locations} />
 
           {/* Map Legend */}
-          {!loading && locations.length > 0 && (
-            <div className="absolute bottom-3 left-3 z-[400] max-w-[calc(100%-1.5rem)] rounded-xl bg-white p-3 shadow-lg sm:bottom-4 sm:left-4 sm:p-4">
-              <h4 className="font-semibold text-[#401E01] mb-2 text-sm">Our Locations</h4>
-              <div className="space-y-2">
-                {locations.slice(0, 3).map((location) => (
-                  <div key={location.id} className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-[#164020] rounded-full" />
-                    <span className="text-sm text-[#401E01]">{location.name}</span>
-                  </div>
-                ))}
-                {locations.length > 3 && (
-                  <p className="text-xs text-[#401E01]/60">
-                    +{locations.length - 3} more locations
-                  </p>
-                )}
-              </div>
+          <div className="absolute bottom-3 left-3 z-[400] max-w-[calc(100%-1.5rem)] rounded-xl bg-white p-3 shadow-lg sm:bottom-4 sm:left-4 sm:p-4">
+            <h4 className="font-semibold text-[#401E01] mb-2 text-sm">Our Locations</h4>
+            <div className="space-y-2">
+              {locations.slice(0, 3).map((location) => (
+                <div key={location.id} className="flex items-center gap-2">
+                  <div className="w-3 h-3 bg-[#164020] rounded-full" />
+                  <span className="text-sm text-[#401E01]">{location.name}</span>
+                </div>
+              ))}
+              {locations.length > 3 && (
+                <p className="text-xs text-[#401E01]/60">
+                  +{locations.length - 3} more locations
+                </p>
+              )}
             </div>
-          )}
+          </div>
         </motion.div>
 
         {/* Location Cards */}
-        {!loading && locations.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={isInView ? { opacity: 1, y: 0 } : {}}
-            transition={{ duration: 0.6, delay: 0.4 }}
-            className="mobile-scroll-row mt-6 flex gap-3 sm:mt-8 sm:grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-5"
-          >
-            {locations.map((location, index) => (
-              <motion.div
-                key={location.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={isInView ? { opacity: 1, y: 0 } : {}}
-                transition={{ duration: 0.3, delay: 0.5 + index * 0.1 }}
-                className="min-w-[75vw] snap-start cursor-pointer rounded-xl bg-base-200 p-4 transition-colors hover:bg-primary/10 sm:min-w-0"
-              >
-                <div className="flex items-start gap-2">
-                  <MapPin className="w-5 h-5 text-[#164020] flex-shrink-0 mt-0.5" />
-                  <div>
-                    <h4 className="font-semibold text-[#401E01] text-sm mb-1">
-                      {location.name}
-                    </h4>
-                    <p className="text-xs text-[#401E01]/60">
-                      {location.isBase ? 'LAHIT base' : `${location.animalsHelped}+ animals helped`}
-                    </p>
-                  </div>
+        <motion.div
+          initial={{ opacity: 0, y: 40 }}
+          animate={isInView ? { opacity: 1, y: 0 } : {}}
+          transition={{ duration: 0.6, delay: 0.4 }}
+          className="mobile-scroll-row mt-6 flex gap-3 sm:mt-8 sm:grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-5"
+        >
+          {locations.map((location, index) => (
+            <motion.div
+              key={location.id || index}
+              initial={{ opacity: 0, y: 20 }}
+              animate={isInView ? { opacity: 1, y: 0 } : {}}
+              transition={{ duration: 0.3, delay: 0.5 + index * 0.1 }}
+              className="min-w-[75vw] snap-start cursor-pointer rounded-xl bg-base-200 p-4 transition-colors hover:bg-primary/10 sm:min-w-0"
+            >
+              <div className="flex items-start gap-2">
+                <MapPin className="w-5 h-5 text-[#164020] flex-shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-semibold text-[#401E01] text-sm mb-1">
+                    {location.name}
+                  </h4>
+                  <p className="text-xs text-[#401E01]/60">
+                    {location.isBase ? 'LAHIT base' : `${location.animalsHelped}+ animals helped`}
+                  </p>
                 </div>
-              </motion.div>
-            ))}
-          </motion.div>
-        )}
+              </div>
+            </motion.div>
+          ))}
+        </motion.div>
       </Container>
     </section>
   );

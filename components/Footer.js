@@ -16,6 +16,7 @@ import { getClientJson } from '@/lib/client-fetch';
 import Image from 'next/image';
 import Link from 'next/link';
 import { siteAssetUrl } from '@/lib/site-assets';
+import { PUBLIC_ADDRESS, PUBLIC_CONTACT_EMAIL } from '@/lib/site';
 
 const quickLinks = [
   { name: 'Home', href: '/' },
@@ -42,9 +43,9 @@ export default function Footer() {
     { name: 'Facebook', icon: Facebook, href: settings?.facebook },
     { name: 'YouTube', icon: Youtube, href: settings?.youtube },
   ].filter((social) => social.href);
-  const contactEmail = settings?.contactEmail || 'contact@lahitanimalwelfaregroup.com';
+  const contactEmail = settings?.contactEmail || PUBLIC_CONTACT_EMAIL;
   const contactPhone = settings?.contactPhone || '';
-  const address = settings?.address || 'Dehradun, Uttarakhand, India';
+  const address = settings?.address || PUBLIC_ADDRESS;
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

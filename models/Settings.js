@@ -1,11 +1,10 @@
 import mongoose from 'mongoose';
-
 const SettingsSchema = new mongoose.Schema({
   siteName: { type: String, default: 'LAHIT - Animal Welfare' },
   siteDescription: { type: String, default: 'Helping animals in Uttarakhand' },
-  contactEmail: { type: String, default: 'contact@lahit.org' },
+  contactEmail: { type: String, default: 'teamlahit@gmail.com' },
   contactPhone: { type: String, default: '' },
-  address: { type: String, default: '' },
+  address: { type: String, default: 'Uttarkashi, Uttarakhand, India' },
   facebook: { type: String, default: '' },
   instagram: { type: String, default: '' },
   youtube: { type: String, default: '' },
