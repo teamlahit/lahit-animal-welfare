@@ -64,8 +64,11 @@ export default function AdoptionSection() {
         ) : animals.length === 0 ? (
           <div className="py-20 text-center text-primary/60">
             No animals are available for adoption right now.
-            <p className="mx-auto mt-3 max-w-lg text-sm">You can still start an adoption enquiry and tell us what kind of companion you hope to welcome. We’ll let you know when a suitable animal is ready.</p>
-            <Button href="/#volunteer" variant="outline" size="md" className="mt-5" icon={ArrowRight}>Help an animal get ready for a home</Button>
+            <p className="mx-auto mt-3 max-w-lg text-sm">Tell us what kind of companion you hope to welcome. The LAHIT team will review your enquiry and contact you if a suitable animal becomes available.</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Button href="/adoption/enquiry/" variant="primary" size="md" icon={ArrowRight}>Send an adoption enquiry</Button>
+              <Button href="/#volunteer" variant="outline" size="md" icon={ArrowRight}>Help an animal get ready for a home</Button>
+            </div>
           </div>
         ) : (
           <div className="mb-10 grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">

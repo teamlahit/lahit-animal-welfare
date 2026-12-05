@@ -63,10 +63,10 @@ export async function POST(request) {
       description: body.description,
       image: uploadedImage?.secure_url || '',
     });
-    if (isNativeForm) return nativeFormResponse('Rescue report received', 'Thank you for reporting this animal. The LAHIT team will review your report and contact you if needed.', 201);
+    if (isNativeForm) return nativeFormResponse('Rescue report received', 'Your report was received by LAHIT. Volunteers may not be available immediately or able to respond. For veterinary assistance, call 1962.', 201);
     return NextResponse.json({ success: true, data: report }, { status: 201 });
   } catch (error) {
-    if (isNativeForm) return nativeFormResponse('Report could not be submitted', 'Please try again later or contact the rescue team directly.', 500);
+    if (isNativeForm) return nativeFormResponse('Report could not be submitted', 'Please try again. For veterinary assistance, call 1962 first.', 500);
     return apiErrorResponse(error);
   }
 }

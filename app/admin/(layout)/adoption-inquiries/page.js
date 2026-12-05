@@ -43,6 +43,7 @@ export default function AdoptionInquiriesPage() {
         status,
         previousStatus,
         animalName: inquiry?.animalName || 'this animal',
+        hasAnimal: Boolean(inquiry?.animal),
       });
       return;
     }
@@ -100,8 +101,10 @@ export default function AdoptionInquiriesPage() {
             </div>
             <h3 className="text-2xl font-black tracking-[-0.04em] text-primary">Change adoption status?</h3>
             <p className="mt-3 text-sm leading-relaxed text-primary/65">
-              This request is already marked as <span className="font-bold text-primary">{pendingStatusUpdate.previousStatus}</span>.
-              Changing it again will also update the linked animal record for <span className="font-bold text-primary">{pendingStatusUpdate.animalName}</span> and may change its availability.
+              This request is already marked as <span className="font-bold text-primary">{pendingStatusUpdate.previousStatus}</span>.{' '}
+              {pendingStatusUpdate.hasAnimal
+                ? <>Changing it again will also update the linked animal record for <span className="font-bold text-primary">{pendingStatusUpdate.animalName}</span> and may change its availability.</>
+                : 'Changing it again will update the status of this general adoption enquiry.'}
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <button
@@ -124,7 +127,7 @@ export default function AdoptionInquiriesPage() {
       )}
 
       <div className="admin-page-heading">
-        <div><span className="admin-eyebrow">Adoption workflow</span><h2>Adoption inbox</h2><p>Applications submitted from published animal profiles arrive here.</p></div>
+        <div><span className="admin-eyebrow">Adoption workflow</span><h2>Adoption inbox</h2><p>Applications for listed animals and general adoption enquiries arrive here.</p></div>
         <div className="flex flex-wrap gap-2">
           {statuses.map((status) => <button key={status} onClick={() => setFilter(status)} className={`admin-filter ${filter === status ? 'admin-filter-active' : ''}`}>{status} {status !== 'all' && <span>{inquiries.filter((item) => item.status === status).length}</span>}</button>)}
         </div>
@@ -137,7 +140,7 @@ export default function AdoptionInquiriesPage() {
           {visibleInquiries.map((inquiry) => (
             <article key={inquiry._id} className="admin-report-card">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><span className={`admin-status admin-status-${inquiry.status}`}>{inquiry.status}</span><h3 className="mt-4 text-xl font-black tracking-[-0.03em] text-primary">Adopt {inquiry.animalName}</h3></div>
+                <div><span className={`admin-status admin-status-${inquiry.status}`}>{inquiry.status}</span><h3 className="mt-4 text-xl font-black tracking-[-0.03em] text-primary">{inquiry.animal ? `Adopt ${inquiry.animalName}` : 'General adoption enquiry'}</h3></div>
                 <p className="flex items-center gap-2 text-xs font-semibold text-primary/45"><Clock3 className="h-4 w-4" />{new Date(inquiry.createdAt).toLocaleString()}</p>
               </div>
               <h4 className="mt-5 font-bold text-primary">{inquiry.applicantName}</h4>

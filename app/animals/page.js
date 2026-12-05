@@ -7,7 +7,8 @@ import Footer from '@/components/Footer';
 import Container from '@/components/ui/Container';
 import Card from '@/components/ui/Card';
 import PublicSiteGate from '@/components/PublicSiteGate';
-import { CheckCircle2, PawPrint, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, PawPrint, X } from 'lucide-react';
+import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 
 export default function AnimalsPage() {
@@ -145,7 +146,10 @@ export default function AnimalsPage() {
           ) : filteredAnimals.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-[#401E01]/60 text-lg">No animals available for adoption at the moment.</p>
-              <p className="text-[#401E01]/40 mt-2">Check back soon!</p>
+              <p className="mx-auto mt-2 max-w-xl text-[#401E01]/55">Tell us what kind of companion you hope to welcome. The LAHIT team will review your enquiry and contact you if a suitable animal becomes available.</p>
+              <Link href="/adoption/enquiry/" className="mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 font-bold text-white transition-colors hover:bg-[#164a36] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+                Send an adoption enquiry <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">

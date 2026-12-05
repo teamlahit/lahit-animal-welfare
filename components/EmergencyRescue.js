@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useInView } from 'framer-motion';
-import { Phone, Camera, MapPin, Send, MessageCircle, X } from 'lucide-react';
+import { Phone, Camera, MessageCircle, Send, X } from 'lucide-react';
 import Container from './ui/Container';
 import Button from './ui/Button';
 import { useForm } from 'react-hook-form';
@@ -18,18 +18,9 @@ export default function EmergencyRescue() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
   const [volunteerCount, setVolunteerCount] = useState(0);
   const [reportImage, setReportImage] = useState('');
   const [imageError, setImageError] = useState('');
-
-  useEffect(() => {
-    getClientJson('/api/settings')
-      .then((data) => {
-        if (data.success && data.data.contactPhone) setContactPhone(data.data.contactPhone);
-      })
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     getClientJson('/api/stats')
@@ -114,10 +105,10 @@ export default function EmergencyRescue() {
           reset();
           setReportImage('');
         }, 3000);
-      } else setSubmitError(result.error || 'Could not submit the report. Please call us instead.');
+      } else setSubmitError(result.error || 'Could not send your report. Please try again. For veterinary help, call 1962.');
     } catch (error) {
       console.error('Error submitting:', error);
-      setSubmitError('Could not submit the report. Please call us instead.');
+      setSubmitError('Could not send your report. Please try again. For veterinary help, call 1962.');
     } finally {
       setSubmitting(false);
     }
@@ -153,9 +144,6 @@ export default function EmergencyRescue() {
     reader.readAsDataURL(file);
   }
 
-  const whatsappNumber = contactPhone.replace(/\D/g, '');
-  const whatsappMessage = encodeURIComponent('Emergency: I found an injured animal that needs help.');
-
   return (
     <section
       id="emergency"
@@ -187,32 +175,36 @@ export default function EmergencyRescue() {
             </h2>
 
             <p className="mb-7 text-base leading-relaxed text-white/90 sm:mb-8 sm:text-lg">
-              If you come across an injured, sick, or distressed animal,
-              please submit a rescue report. Our team reviews reports and
-              coordinates help for animals in need across Uttarakhand.
+              Call Uttarakhand&apos;s veterinary ambulance service at 1962 first.
+              LAHIT does not have its own ambulance, doctors, or shelter, and
+              volunteers may not be available everywhere or at all times. If
+              1962 does not respond, use the report form below to send the case
+              details to LAHIT. If you are already helping a stray animal and
+              need medicines, food, or other essentials, include that in your
+              report.
             </p>
 
             <div className="mb-7 space-y-3 sm:mb-8 sm:space-y-4">
               <div className="flex items-start gap-4">
                 <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0">
-                  <Camera className="w-6 h-6 text-white" />
+                  <Phone className="w-6 h-6 text-white" />
                 </div>
                 <div>
-                  <h4 className="font-semibold text-white mb-1">Take a Photo</h4>
+                  <h4 className="font-semibold text-white mb-1">Call 1962 first</h4>
                   <p className="text-white/80 text-sm">
-                    Click a clear picture of the animal and its surroundings
+                    Request veterinary ambulance support for the animal.
                   </p>
                 </div>
               </div>
 
               <div className="flex items-start gap-4">
                 <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0">
-                  <MapPin className="w-6 h-6 text-white" />
+                  <MessageCircle className="w-6 h-6 text-white" />
                 </div>
                 <div>
-                  <h4 className="font-semibold text-white mb-1">Share Location</h4>
+                  <h4 className="font-semibold text-white mb-1">If there is no response</h4>
                   <p className="text-white/80 text-sm">
-                    Send us the exact location where the animal was found
+                    Use the report form below to send the case details to LAHIT.
                   </p>
                 </div>
               </div>
@@ -222,9 +214,9 @@ export default function EmergencyRescue() {
                   <Send className="w-6 h-6 text-white" />
                 </div>
                 <div>
-                  <h4 className="font-semibold text-white mb-1">Team Review</h4>
+                  <h4 className="font-semibold text-white mb-1">Need medicines or supplies?</h4>
                   <p className="text-white/80 text-sm">
-                    Our team reviews the report and coordinates the next steps
+                    Mention any medicine or essential supply needs in your report.
                   </p>
                 </div>
               </div>
@@ -233,19 +225,23 @@ export default function EmergencyRescue() {
             {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row gap-4">
               <Button
+                href="tel:1962"
+                variant="accent"
+                size="lg"
+                icon={Phone}
+                className="border-none"
+              >
+                Call Veterinary Ambulance — 1962
+              </Button>
+              <Button
                 onClick={() => setIsFormOpen(true)}
                 variant="outlineWhite"
                 size="lg"
                 icon={Send}
                 className="border-2 border-white"
               >
-                Report Rescue
+                Send Details to LAHIT
               </Button>
-              {whatsappNumber && (
-                <Button href={`https://wa.me/${whatsappNumber}?text=${whatsappMessage}`} variant="primary" size="lg" icon={MessageCircle} className="bg-[#25D366] hover:bg-[#128C7E] border-none">
-                  WhatsApp Rescue Team
-                </Button>
-              )}
             </div>
           </motion.div>
 
@@ -263,14 +259,11 @@ export default function EmergencyRescue() {
                   <Phone className="w-10 h-10 text-secondary" />
                 </div>
                 <h3 className="text-2xl font-bold text-primary mb-2">
-                  Emergency Hotline
+                  Veterinary Ambulance
                 </h3>
-                <p className="text-primary/70 mb-4">Call us or submit a rescue report</p>
-                {contactPhone ? (
-                  <a href={`tel:${contactPhone}`} className="break-all text-2xl font-bold text-secondary transition-colors hover:text-secondary/80 sm:text-3xl">{contactPhone}</a>
-                ) : (
-                  <p className="text-sm font-semibold text-secondary">Submit the rescue form for a callback</p>
-                )}
+                <p className="text-primary/70 mb-4">Call 1962 first for veterinary ambulance support.</p>
+                <a href="tel:1962" className="text-3xl font-bold text-secondary transition-colors hover:text-secondary/80 sm:text-4xl">1962</a>
+                <p className="mt-4 text-sm text-primary/65">LAHIT does not operate its own ambulance, clinic, or shelter.</p>
               </div>
 
               {/* Quick Stats */}
@@ -355,7 +348,7 @@ export default function EmergencyRescue() {
                   Report Submitted!
                 </h3>
                 <p className="text-primary/70">
-                  Our team will contact you shortly.
+                  Your report was submitted. LAHIT volunteers may not be available immediately. For veterinary assistance, call 1962.
                 </p>
               </div>
             ) : (
@@ -376,6 +369,9 @@ export default function EmergencyRescue() {
 
                 <form method="post" action="/api/rescue-reports" onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-3 sm:space-y-4">
                   {submitError && <div className="alert alert-error text-sm" role="alert"><span>{submitError}</span></div>}
+                  <p className="text-sm leading-relaxed text-primary/70">
+                    Use this form to send case details to LAHIT. For urgent veterinary assistance, call 1962 first. Submitting a report does not mean a volunteer is available to respond.
+                  </p>
                   <div>
                     <label htmlFor="rescue-name" className="block text-sm font-medium text-primary mb-1">
                       Your Name

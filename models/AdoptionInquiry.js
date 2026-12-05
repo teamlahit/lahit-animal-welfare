@@ -9,7 +9,7 @@ export const ADOPTION_INQUIRY_TRANSITIONS = {
 };
 
 const AdoptionInquirySchema = new mongoose.Schema({
-  animal: { type: mongoose.Schema.Types.ObjectId, ref: 'Animal', required: true },
+  animal: { type: mongoose.Schema.Types.ObjectId, ref: 'Animal', required: false },
   animalName: { type: String, required: true, trim: true },
   applicantName: { type: String, required: true, trim: true },
   email: { type: String, required: true, trim: true, lowercase: true },

@@ -27,11 +27,11 @@ export async function PUT(request, { params }) {
       }, { status: 409 });
     }
 
-    const animal = await Animal.findById(currentInquiry.animal);
-    if (!animal) {
+    const animal = currentInquiry.animal ? await Animal.findById(currentInquiry.animal) : null;
+    if (currentInquiry.animal && !animal) {
       return NextResponse.json({ success: false, error: 'The linked animal no longer exists.' }, { status: 409 });
     }
-    if (status === 'approved' && animal.status === 'adopted') {
+    if (status === 'approved' && animal?.status === 'adopted') {
       return NextResponse.json({ success: false, error: 'This animal has already been adopted.' }, { status: 409 });
     }
 

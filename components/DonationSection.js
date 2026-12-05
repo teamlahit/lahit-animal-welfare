@@ -198,9 +198,6 @@ export default function DonationSection() {
                   </div>
                 </div> : <div className="bg-base-100 rounded-2xl p-6 mb-6 text-sm font-semibold text-primary/60">UPI donations are being configured. Please use bank transfer for now.</div>}
 
-                <p className="text-sm text-primary/70">
-                  Open any UPI app (Google Pay, PhonePe, Paytm) and scan or enter the UPI ID to donate.
-                </p>
               </div>
 
               {/* Bank Transfer */}
