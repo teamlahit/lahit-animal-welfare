@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, useInView } from 'framer-motion';
 import { Phone, Camera, MapPin, Send, MessageCircle, X } from 'lucide-react';
 import Container from './ui/Container';
@@ -225,7 +226,7 @@ export default function EmergencyRescue() {
                 <div className="w-20 h-20 bg-secondary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Phone className="w-10 h-10 text-secondary" />
                 </div>
-                <h3 className="text-2xl font-bold text-primary mb-2">
+                <h3 id="rescue-report-title" className="text-2xl font-bold text-primary mb-2">
                   Emergency Hotline
                 </h3>
                 <p className="text-primary/70 mb-4">Call us or submit a rescue report</p>
@@ -259,7 +260,7 @@ export default function EmergencyRescue() {
       </Container>
 
       {/* Report Form Modal */}
-      {isFormOpen && (
+      {isFormOpen && typeof document !== 'undefined' && createPortal(
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -273,6 +274,9 @@ export default function EmergencyRescue() {
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             className="rescue-report-sheet overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[1.5rem] bg-base-100 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[1.75rem] sm:p-8"
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rescue-report-title"
           >
             {submitted ? (
               <div className="text-center py-8">
@@ -289,7 +293,7 @@ export default function EmergencyRescue() {
             ) : (
               <>
                 <div className="mb-4 flex items-center justify-between gap-3 sm:mb-6">
-                  <h3 className="min-w-0 text-xl font-bold text-primary sm:text-2xl">
+                  <h3 id="rescue-report-title" className="min-w-0 text-xl font-bold text-primary sm:text-2xl">
                     Report Injured Animal
                   </h3>
                   <button
@@ -395,7 +399,8 @@ export default function EmergencyRescue() {
               </>
             )}
           </motion.div>
-        </motion.div>
+        </motion.div>,
+        document.body,
       )}
     </section>
   );
