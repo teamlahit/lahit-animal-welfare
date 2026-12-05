@@ -108,102 +108,156 @@ export default function RescueStories() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const hasRescues = rescues.length > 0;
+  const hasPosts = posts.length > 0;
 
   useEffect(() => {
-    async function fetchRescues() {
-      try {
-        const data = await getClientJson('/api/rescues?view=public-v2');
-        if (data.success) {
-          setRescues(data.data.slice(0, 2));
-        } else {
-          setError('Failed to load rescues');
-        }
-      } catch (err) {
-        setError('Error loading rescues');
-        console.error(err);
-      } finally {
-        setLoading(false);
+    let cancelled = false;
+
+    async function fetchStories() {
+      const [rescueResult, postResult] = await Promise.allSettled([
+        getClientJson('/api/rescues?view=public-v2'),
+        getClientJson('/api/blogs'),
+      ]);
+
+      if (cancelled) return;
+
+      if (rescueResult.status === 'fulfilled' && rescueResult.value.success) {
+        setRescues(rescueResult.value.data.slice(0, 2));
+      } else {
+        setError('Could not load rescue stories.');
       }
+
+      if (postResult.status === 'fulfilled' && postResult.value.success) {
+        setPosts(postResult.value.data.slice(0, 2));
+      } else {
+        setError((current) => current || 'Could not load field updates.');
+      }
+
+      setLoading(false);
     }
-    fetchRescues();
-    getClientJson('/api/blogs').then((data) => {
-      if (data.success) setPosts(data.data.slice(0, 2));
-    }).catch((err) => console.error('Error loading story updates:', err));
+
+    fetchStories();
+    return () => { cancelled = true; };
   }, []);
+
+  const featuredUpdate = posts.length === 1;
+  const onlyFieldUpdates = !loading && !hasRescues && hasPosts;
+
+  if (!loading && !hasRescues && !hasPosts) {
+    return (
+      <section id="stories" className="bg-base-200 py-6 sm:py-8" ref={sectionRef}>
+        <Container>
+          <div className="flex flex-col gap-5 rounded-3xl border border-primary/10 bg-base-100 p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-6">
+            <div className="flex items-start gap-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/20 text-primary">
+                <BookOpen className="h-5 w-5" />
+              </span>
+              <div>
+                <span className="text-[0.65rem] font-black uppercase tracking-[0.14em] text-secondary">LAHIT stories</span>
+                <h2 className="mt-1 text-xl font-bold tracking-[-0.03em] text-primary sm:text-2xl">
+                  {error ? 'Stories are unavailable right now.' : 'More stories are on the way.'}
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-primary/65">Follow our rescue work and recovery updates on Instagram.</p>
+              </div>
+            </div>
+            <a
+              href="https://www.instagram.com/lahitanimalwelfaregroup/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-bold text-primary-content transition-colors hover:bg-[#164a36]"
+            >
+              Follow LAHIT <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
+        </Container>
+      </section>
+    );
+  }
 
   return (
     <section id="stories" className="section-padding bg-base-200" ref={sectionRef}>
       <Container>
-        {/* Section Header */}
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={isInView ? { opacity: 1, y: 0 } : {}}
           transition={{ duration: 0.6 }}
-          className="text-center mb-10 sm:mb-16"
+          className="mb-8 text-center sm:mb-10"
         >
           <span className="badge badge-secondary badge-outline badge-lg mb-4">
-            Success Stories
+            {onlyFieldUpdates ? 'LAHIT blog' : 'Success Stories'}
           </span>
           <h2 className="mb-4 text-[2rem] font-bold tracking-[-0.04em] text-primary sm:text-4xl lg:text-5xl">
-            Rescue & Community Stories
+            {onlyFieldUpdates ? 'From the LAHIT Blog' : 'Rescue & Community Stories'}
           </h2>
-          <p className="text-lg text-primary/70 max-w-2xl mx-auto">
-            Stories from our rescues, recovery work, medical care, feeding drives, and the community that makes it possible.
+          <p className="mx-auto max-w-2xl text-base leading-relaxed text-primary/70 sm:text-lg">
+            {onlyFieldUpdates
+              ? 'Stories and updates from our rescue, recovery, and community work.'
+              : 'Stories from our rescues, recovery work, medical care, feeding drives, and the community that makes it possible.'}
           </p>
         </motion.div>
 
-        {/* Stories Grid */}
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          </div>
-        ) : error ? (
-          <div className="text-center py-20 text-primary/60">
-            {error}
-          </div>
-        ) : rescues.length === 0 ? (
-          <div className="text-center py-20 text-primary/60">
-            No rescue stories available yet.
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
         ) : (
-          <div className={`mb-10 grid gap-4 sm:mb-12 sm:gap-6 ${rescues.length === 1 ? 'mx-auto max-w-5xl grid-cols-1' : 'lg:grid-cols-2'}`}>
-            {rescues.map((story, index) => (
-              <RescueCard key={story._id || index} story={story} index={index} featured={rescues.length === 1} />
-            ))}
-          </div>
+          <>
+            {hasRescues && (
+              <div className={`mb-8 grid gap-4 sm:mb-10 sm:gap-6 ${rescues.length === 1 ? 'mx-auto max-w-5xl grid-cols-1' : 'lg:grid-cols-2'}`}>
+                {rescues.map((story, index) => (
+                  <RescueCard key={story._id || index} story={story} index={index} featured={rescues.length === 1} />
+                ))}
+              </div>
+            )}
+
+          </>
         )}
 
         {posts.length > 0 && (
-          <div className="mt-12 border-t border-primary/10 pt-8 sm:mt-14 sm:pt-10">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <span className="badge badge-secondary badge-outline mb-3">LAHIT updates</span>
-                <h3 className="text-2xl font-bold tracking-[-0.04em] text-primary sm:text-3xl">Field notes & updates</h3>
-                <p className="mt-2 max-w-xl text-sm leading-relaxed text-primary/65">Follow the care, community work, and progress behind each rescue.</p>
+          <div className={hasRescues ? 'mt-10 border-t border-primary/10 pt-8 sm:mt-12 sm:pt-10' : 'mt-0'}>
+            {hasRescues ? (
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <span className="badge badge-secondary badge-outline mb-3">LAHIT blog</span>
+                  <h3 className="text-2xl font-bold tracking-[-0.04em] text-primary sm:text-3xl">Latest from the LAHIT Blog</h3>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-primary/65">Stories and updates from our rescue and community work.</p>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <Button href="/rescues" variant="outline" size="sm" icon={ArrowRight}>All rescue stories</Button>
+                  <Button href="/blog" variant="primary" size="sm" icon={ArrowRight}>All blog posts</Button>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-3">
-                <Button href="/rescues" variant="outline" size="sm" icon={ArrowRight}>All rescue stories</Button>
-                <Button href="/blog" variant="primary" size="sm" icon={ArrowRight}>All field updates</Button>
+            ) : (
+              <div className="mb-5 flex justify-center sm:justify-end">
+                <Button href="/blog" variant="outline" size="sm" icon={ArrowRight}>All blog posts</Button>
               </div>
-            </div>
-            <div className="grid gap-5 md:grid-cols-2">
+            )}
+            <div className={`grid gap-5 ${featuredUpdate ? 'mx-auto max-w-5xl grid-cols-1' : 'md:grid-cols-2'}`}>
               {posts.map((post) => (
-                <Link key={post._id} href={`/blog/${post.slug}`} className="group flex min-w-0 overflow-hidden rounded-2xl border border-primary/10 bg-base-100 transition-transform hover:-translate-y-1">
-                  <div className="relative hidden w-32 shrink-0 bg-primary/5 sm:block">
-                    {post.coverImage ? <Image src={post.coverImage} alt={post.title} fill sizes="128px" className="object-cover" /> : <div className="flex h-full items-center justify-center"><BookOpen className="h-8 w-8 text-primary/25" /></div>}
+                <Link
+                  key={post._id}
+                  href={`/blog/${post.slug}`}
+                  className={`group min-w-0 overflow-hidden rounded-3xl border border-primary/10 bg-base-100 shadow-[0_12px_32px_rgba(11,51,36,0.06)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_42px_rgba(11,51,36,0.1)] ${featuredUpdate ? 'grid md:grid-cols-[0.9fr_1.1fr]' : ''}`}
+                >
+                  <div className={`relative bg-primary/5 ${featuredUpdate ? 'aspect-[16/10] md:aspect-auto md:min-h-[300px]' : 'aspect-[16/10]'}`}>
+                    {post.coverImage ? (
+                      <Image src={post.coverImage} alt={post.title} fill sizes={featuredUpdate ? '(max-width: 767px) 100vw, 40vw' : '(max-width: 767px) 100vw, 50vw'} className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+                    ) : (
+                      <div className="flex h-full items-center justify-center"><BookOpen className="h-8 w-8 text-primary/25" /></div>
+                    )}
                   </div>
-                  <div className="min-w-0 p-5">
-                    <span className="text-[0.65rem] font-black uppercase tracking-[0.1em] text-secondary">{post.category || 'General'}</span>
-                    <h4 className="mt-2 text-xl font-bold text-primary">{post.title}</h4>
-                    <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-primary/65">{post.excerpt}</p>
-                    <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-primary">Read update <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></span>
+                  <div className="flex min-w-0 flex-col justify-center p-5 sm:p-7 lg:p-8">
+                    <span className="w-fit rounded-full bg-secondary/10 px-3 py-1 text-[0.65rem] font-black uppercase tracking-[0.1em] text-secondary">{post.category || 'General'}</span>
+                    <h4 className="mt-3 text-xl font-bold leading-tight tracking-[-0.03em] text-primary sm:text-2xl">{post.title}</h4>
+                    <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-primary/65 sm:text-base">{post.excerpt}</p>
+                    <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-primary">Read update <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></span>
                   </div>
                 </Link>
               ))}
             </div>
           </div>
         )}
-
       </Container>
     </section>
   );

@@ -31,6 +31,7 @@ const EMPTY_FORM = {
 };
 
 const LOCAL_COVER_OPTIONS = [
+  { value: '/images/blog/snow-before-after.webp', label: 'Snow · before and after' },
   { value: '/images/blog/snow-recovery.webp', label: 'Snow · recovery update' },
   { value: '/images/blog/four-puppies.jpg', label: 'Four puppies · January 2025 rescue' },
   { value: '/images/blog/calf-rescue.jpg', label: 'Calf · cold-weather rescue' },
@@ -221,6 +222,27 @@ export default function AdminBlogs() {
       const result = await uploadImage(file);
       setFormData((current) => ({ ...current, coverImage: result.url }));
       setMessage({ type: 'success', text: 'Cover image added.' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error.message || 'Cover image upload failed.' });
+    } finally {
+      setUploadingCoverImage(false);
+    }
+  }
+
+  async function uploadLocalCoverToCloudinary(source) {
+    if (!source?.startsWith('/images/blog/')) return;
+
+    setUploadingCoverImage(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const response = await fetch(source);
+      if (!response.ok) throw new Error('Could not load this site photo.');
+      const blob = await response.blob();
+      const filename = source.split('/').pop() || 'blog-cover.jpg';
+      const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
+      const result = await uploadImage(file);
+      setFormData((current) => ({ ...current, coverImage: result.url }));
+      setMessage({ type: 'success', text: 'Cover uploaded to Cloudinary. Save the draft to keep the change.' });
     } catch (error) {
       setMessage({ type: 'error', text: error.message || 'Cover image upload failed.' });
     } finally {
@@ -477,13 +499,23 @@ export default function AdminBlogs() {
                       )}
                     </div>
                   </div>
+                  {formData.coverImage.startsWith('/images/blog/') && (
+                    <button
+                      type="button"
+                      onClick={() => uploadLocalCoverToCloudinary(formData.coverImage)}
+                      disabled={uploadingCoverImage}
+                      className="w-full rounded-full border border-primary/15 px-4 py-2 text-xs font-bold text-primary hover:bg-primary/5 disabled:opacity-50"
+                    >
+                      {uploadingCoverImage ? 'Uploading to Cloudinary…' : 'Move this cover to Cloudinary'}
+                    </button>
+                  )}
                   <select
                     value={LOCAL_COVER_OPTIONS.some((option) => option.value === formData.coverImage) ? formData.coverImage : ''}
-                    onChange={(event) => setFormData((current) => ({ ...current, coverImage: event.target.value || current.coverImage }))}
+                    onChange={(event) => uploadLocalCoverToCloudinary(event.target.value)}
                     className="select select-bordered w-full"
-                    aria-label="Choose an existing LAHIT cover photo"
+                    aria-label="Upload an existing LAHIT cover photo to Cloudinary"
                   >
-                    <option value="">Choose an existing LAHIT photo…</option>
+                    <option value="">Upload an existing LAHIT photo to Cloudinary…</option>
                     {LOCAL_COVER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </div>
