@@ -3,46 +3,43 @@
 import { useRef, useState, useEffect } from 'react';
 import { motion, useInView } from 'framer-motion';
 import { 
-  Utensils, 
-  Syringe, 
-  HeartPulse, 
-  Ambulance, 
-  Heart,
-  HeartHandshake,
-  PawPrint,
   Check, 
   Copy,
   Wallet,
   Building2,
-  Loader2
+  Loader2,
+  HeartHandshake,
 } from 'lucide-react';
 import { getClientJson } from '@/lib/client-fetch';
 import Container from './ui/Container';
 import Card from './ui/Card';
-import Button from './ui/Button';
 
-const iconMap = {
-  Utensils,
-  Syringe,
-  HeartPulse,
-  Ambulance,
-  Heart,
-  HeartHandshake,
-  PawPrint,
-};
-
-function getTierIcon(tier) {
-  const configuredIcon = iconMap[tier?.icon];
-  if (configuredIcon) return configuredIcon;
-
-  const tierText = `${tier?.title || ''} ${tier?.description || ''}`.toLowerCase();
-  if (tierText.includes('meal') || tierText.includes('food') || tierText.includes('feed')) return Utensils;
-  if (tierText.includes('vaccin')) return Syringe;
-  if (tierText.includes('treat') || tierText.includes('medical')) return HeartPulse;
-  if (tierText.includes('rescue') || tierText.includes('emergency')) return Ambulance;
-  if (tierText.includes('animal') || tierText.includes('pet')) return PawPrint;
-  return HeartHandshake;
-}
+const donationTiers = [
+  {
+    id: 'daily-care',
+    amount: 250,
+    title: 'Daily Care',
+    description: 'A suggested contribution toward food and essential supplies.',
+  },
+  {
+    id: 'medicine-support',
+    amount: 500,
+    title: 'Medicine Support',
+    description: 'A suggested contribution toward medicines and treatment needs.',
+  },
+  {
+    id: 'rescue-support',
+    amount: 1000,
+    title: 'Rescue Support',
+    description: 'A suggested contribution toward helping an animal in distress.',
+  },
+  {
+    id: 'recovery-support',
+    amount: 2500,
+    title: 'Recovery Support',
+    description: 'A suggested contribution toward ongoing care and recovery.',
+  },
+];
 
 export default function DonationSection() {
   const sectionRef = useRef(null);
@@ -76,7 +73,6 @@ export default function DonationSection() {
     branch: settings?.bankBranch || '',
   };
   const bankConfigured = Boolean(bankDetails.accountNumber && bankDetails.ifscCode);
-  const donationTiers = (settings?.donationTiers || []).filter((tier) => tier.title?.trim().toLowerCase() !== '2 manti');
 
   const handleCopy = (text, label) => {
     navigator.clipboard.writeText(text);
@@ -106,53 +102,39 @@ export default function DonationSection() {
           </p>
         </motion.div>
 
-        {/* Donation Tiers */}
+        {/* Suggested Donation Tiers */}
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
           </div>
         ) : (
           <>
-            {donationTiers.length > 0 ? <div className="mb-10 grid grid-cols-2 gap-3 sm:mb-16 sm:gap-6 lg:grid-cols-4">
-              {donationTiers.map((tier, index) => {
-                const Icon = getTierIcon(tier);
-                return (
-                  <motion.div
-                    key={tier.id}
-                    initial={{ opacity: 0, y: 40 }}
-                    animate={isInView ? { opacity: 1, y: 0 } : {}}
-                    transition={{ duration: 0.5, delay: index * 0.1 }}
-                  >
-                    <Card className="h-full text-center group !p-4 sm:!p-8 lg:!p-10" padding="xl">
-                      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 transition-colors duration-300 group-hover:bg-primary sm:mb-4 sm:h-16 sm:w-16 sm:rounded-2xl">
-                        <Icon className="h-5 w-5 text-primary transition-colors duration-300 group-hover:text-primary-content sm:h-8 sm:w-8" />
-                      </div>
-
-                      <div className="mb-4">
-                        <span className="text-sm text-primary/60">₹</span>
-                        <span className="text-2xl font-bold text-primary sm:text-4xl">
-                          {tier.amount.toLocaleString()}
-                        </span>
-                      </div>
-
-                      <h3 className="mb-2 text-sm font-bold text-primary sm:text-lg">
-                        {tier.title}
-                      </h3>
-                      <p className="mb-3 text-xs text-primary/70 sm:mb-4 sm:text-sm">
-                        {tier.description}
-                      </p>
-
-                      <div className="pt-4 border-t border-base-300">
-                        <p className="text-xs text-primary/60 mb-1">Impact:</p>
-                        <p className="text-xs font-medium text-primary sm:text-sm">
-                          {tier.impact}
-                        </p>
-                      </div>
-                    </Card>
-                  </motion.div>
-                );
-              })}
-            </div> : <p className="mb-10 text-center text-primary/60">Donation options will appear here once added by the LAHIT team.</p>}
+            <div className="mb-10 grid grid-cols-2 gap-3 sm:mb-16 sm:gap-6 lg:grid-cols-4">
+              {donationTiers.map((tier, index) => (
+                <motion.div
+                  key={tier.id}
+                  initial={{ opacity: 0, y: 40 }}
+                  animate={isInView ? { opacity: 1, y: 0 } : {}}
+                  transition={{ duration: 0.5, delay: index * 0.1 }}
+                >
+                  <Card className="h-full text-center !p-4 sm:!p-7" padding="xl">
+                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 sm:mb-4 sm:h-14 sm:w-14 sm:rounded-2xl">
+                      <HeartHandshake className="h-5 w-5 text-primary sm:h-7 sm:w-7" />
+                    </div>
+                    <p className="mb-1 text-xs text-primary/60">Suggested contribution</p>
+                    <p className="mb-3 text-2xl font-bold text-primary sm:text-3xl">
+                      ₹{tier.amount.toLocaleString('en-IN')}
+                    </p>
+                    <h3 className="mb-2 text-sm font-bold text-primary sm:text-base">
+                      {tier.title}
+                    </h3>
+                    <p className="text-xs text-primary/70 sm:text-sm">
+                      {tier.description}
+                    </p>
+                  </Card>
+                </motion.div>
+              ))}
+            </div>
 
             {/* Payment Methods */}
             <motion.div
@@ -237,17 +219,6 @@ export default function DonationSection() {
               </div>
             </motion.div>
 
-            {/* Tax Benefits Note */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={isInView ? { opacity: 1, y: 0 } : {}}
-              transition={{ duration: 0.5, delay: 0.6 }}
-              className="mt-12 text-center"
-            >
-              <p className="text-sm text-primary/60">
-                Please contact LAHIT after donating so the team can confirm receipt and share an acknowledgement.
-              </p>
-            </motion.div>
           </>
         )}
       </Container>
