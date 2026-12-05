@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import connectDB from '@/lib/mongodb';
 import Blog from '@/models/Blog';
+import { normalizeBlogCategory } from '@/lib/blog-categories';
 import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
 import { apiErrorResponse } from '@/lib/api-error';
 
@@ -32,7 +33,7 @@ export async function GET(request, { params }) {
     if (!blog) {
       return NextResponse.json({ success: false, error: 'Blog not found' }, { status: 404 });
     }
-    return NextResponse.json({ success: true, data: blog });
+    return NextResponse.json({ success: true, data: { ...blog, category: normalizeBlogCategory(blog.category) } });
   } catch (error) {
     return apiErrorResponse(error);
   }
@@ -50,6 +51,9 @@ export async function PUT(request, { params }) {
     }
 
     const updates = { ...body, updatedAt: new Date() };
+    if (body.category !== undefined) {
+      updates.category = normalizeBlogCategory(body.category);
+    }
     if (body.title !== undefined) {
       updates.title = String(body.title || '').trim();
       if (updates.title) {
@@ -72,7 +76,7 @@ export async function PUT(request, { params }) {
     }
 
     const blog = await Blog.findByIdAndUpdate(id, updates, { returnDocument: 'after', runValidators: false });
-    return NextResponse.json({ success: true, data: blog });
+    return NextResponse.json({ success: true, data: { ...blog.toObject(), category: normalizeBlogCategory(blog.category) } });
   } catch (error) {
     return apiErrorResponse(error);
   }

@@ -331,7 +331,7 @@ export default function VolunteerSection() {
                   </button>
                 </div>
 
-                <form method="post" action="/api/volunteers" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                <form method="post" action="/api/volunteers" noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                   {submitError && <div className="alert alert-error text-sm" role="alert"><span>{submitError}</span></div>}
                   <div>
                     <label htmlFor="volunteer-name" className="block text-sm font-medium text-primary mb-1">

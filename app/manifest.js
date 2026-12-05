@@ -12,7 +12,7 @@ export default function manifest() {
     theme_color: '#0b3324',
     icons: [
       { src: siteAssetUrl('/lahit.png'), sizes: '192x192', type: 'image/png' },
-      { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+      { src: '/favicon.ico', sizes: '16x16 32x32', type: 'image/x-icon' },
     ],
   };
 }

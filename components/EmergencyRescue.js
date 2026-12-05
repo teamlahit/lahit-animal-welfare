@@ -289,6 +289,10 @@ export default function EmergencyRescue() {
         <noscript>
           <div className="mt-10 rounded-3xl bg-base-100 p-6 text-primary shadow-xl sm:p-8">
             <h3 className="mb-4 text-xl font-bold sm:text-2xl">Report an Injured Animal</h3>
+            <p className="mb-4">
+              <a href="tel:1962" className="font-semibold underline">Call 1962 first for veterinary assistance.</a>
+              {' '}If there is no response, send the details to LAHIT below.
+            </p>
             <form method="post" action="/api/rescue-reports" className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="rescue-fallback-name" className="mb-1 block text-sm font-medium">Your name</label>
@@ -367,7 +371,7 @@ export default function EmergencyRescue() {
                   </button>
                 </div>
 
-                <form method="post" action="/api/rescue-reports" onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-3 sm:space-y-4">
+                <form method="post" action="/api/rescue-reports" noValidate onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-3 sm:space-y-4">
                   {submitError && <div className="alert alert-error text-sm" role="alert"><span>{submitError}</span></div>}
                   <p className="text-sm leading-relaxed text-primary/70">
                     Use this form to send case details to LAHIT. For urgent veterinary assistance, call 1962 first. Submitting a report does not mean a volunteer is available to respond.

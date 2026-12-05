@@ -24,7 +24,7 @@ const EMPTY_FORM = {
   content: '',
   coverImage: '',
   author: 'LAHIT Team',
-  category: 'Rescue Stories',
+  category: 'Field Updates',
   tags: '',
   published: false,
   featured: false,

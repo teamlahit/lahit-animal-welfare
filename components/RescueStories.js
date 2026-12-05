@@ -188,11 +188,11 @@ export default function RescueStories() {
             {onlyFieldUpdates ? 'LAHIT blog' : 'Success Stories'}
           </span>
           <h2 className="mb-4 text-[2rem] font-bold tracking-[-0.04em] text-primary sm:text-4xl lg:text-5xl">
-            {onlyFieldUpdates ? 'From the LAHIT Blog' : 'Rescue & Community Stories'}
+            {onlyFieldUpdates ? 'From the LAHIT Blog' : 'Rescue Stories'}
           </h2>
           <p className="mx-auto max-w-2xl text-base leading-relaxed text-primary/70 sm:text-lg">
             {onlyFieldUpdates
-              ? 'Stories and updates from our rescue, recovery, and community work.'
+              ? 'Updates from our rescue, recovery, and community work.'
               : 'Stories from our rescues, recovery work, medical care, feeding drives, and the community that makes it possible.'}
           </p>
         </motion.div>
@@ -221,7 +221,7 @@ export default function RescueStories() {
                 <div>
                   <span className="badge badge-secondary badge-outline mb-3">LAHIT blog</span>
                   <h3 className="text-2xl font-bold tracking-[-0.04em] text-primary sm:text-3xl">Latest from the LAHIT Blog</h3>
-                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-primary/65">Stories and updates from our rescue and community work.</p>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-primary/65">Field notes, medical updates, and news from our community work.</p>
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <Button href="/rescues" variant="outline" size="sm" icon={ArrowRight}>All rescue stories</Button>

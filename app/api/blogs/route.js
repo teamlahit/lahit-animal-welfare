@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import connectDB from '@/lib/mongodb';
 import Blog from '@/models/Blog';
+import { normalizeBlogCategory } from '@/lib/blog-categories';
 import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
 import { apiErrorResponse } from '@/lib/api-error';
 import { PRIVATE_CACHE_CONTROL } from '@/lib/cache-headers';
@@ -39,7 +40,10 @@ export async function GET(request) {
       query.published = true;
     }
     if (category) {
-      query.category = category;
+      const normalized = normalizeBlogCategory(category);
+      query.category = normalized === 'Field Updates'
+        ? { $in: [normalized, 'Rescue Stories'] }
+        : normalized;
     }
     if (featured === 'true') {
       query.featured = true;
@@ -50,7 +54,7 @@ export async function GET(request) {
     
     const blogs = await Blog.find(query).sort({ createdAt: -1 }).lean();
     
-    return NextResponse.json({ success: true, data: blogs }, {
+    return NextResponse.json({ success: true, data: blogs.map((blog) => ({ ...blog, category: normalizeBlogCategory(blog.category) })) }, {
       headers: { 'Cache-Control': includeAll ? PRIVATE_CACHE_CONTROL : 'no-store, max-age=0' }
     });
   } catch (error) {
@@ -68,6 +72,7 @@ export async function POST(request) {
     const payload = {
       ...body,
       title,
+      category: normalizeBlogCategory(body.category),
       published,
       slug: slugifyTitle(title) || `draft-${randomUUID()}`,
     };

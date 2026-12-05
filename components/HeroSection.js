@@ -11,19 +11,19 @@ import { siteAssetUrl } from '@/lib/site-assets';
 
 const heroSlides = [
   {
-    src: siteAssetUrl('/images/rescue-hero-v2.webp'),
+    src: '/images/rescue-hero-v2.webp',
     alt: 'A LAHIT volunteer caring for a rescued dog in Uttarakhand',
   },
   {
-    src: siteAssetUrl('/images/rescue-hero-v3.webp'),
+    src: '/images/rescue-hero-v3.webp',
     alt: 'Volunteers caring for rescued dogs in Uttarakhand',
   },
   {
-    src: siteAssetUrl('/images/rescue-hero-v5.webp'),
+    src: '/images/rescue-hero-v5.webp',
     alt: 'A veterinarian examining a rescued dog during a clinic check-up',
   },
   {
-    src: siteAssetUrl('/images/rescue-hero-v6.webp'),
+    src: '/images/rescue-hero-v6.webp',
     alt: 'Veterinary staff providing medical treatment to a rescued animal',
   },
 ];
@@ -40,15 +40,9 @@ export default function HeroSection() {
 
     getClientJson('/api/media/homepage')
       .then((data) => {
-        if (data.success && data.data.heroConfigured) {
+        if (data.success && (data.data.heroConfigured || data.data.hero.length > 0)) {
           setSlides(data.data.hero.map((item) => ({
-            src: siteAssetUrl(item.url),
-            alt: item.alt || 'LAHIT animal rescue',
-          })));
-          setCurrent(0);
-        } else if (data.success && data.data.hero.length > 0) {
-          setSlides(data.data.hero.map((item) => ({
-            src: siteAssetUrl(item.url),
+            src: item.url,
             alt: item.alt || 'LAHIT animal rescue',
           })));
           setCurrent(0);
@@ -65,6 +59,8 @@ export default function HeroSection() {
     return () => clearInterval(id);
   }, [slides.length]);
 
+  const slide = slides[current];
+  const isBundledHero = /^\/images\/rescue-hero-v[2356]\.webp$/.test(slide?.src || '');
   const heroStats = [
     { value: `${Number(stats.animalsRescued || 0).toLocaleString()}+`, label: 'lives rescued' },
     { value: `${Number(stats.volunteers || 0).toLocaleString()}+`, label: 'active volunteers' },
@@ -72,22 +68,37 @@ export default function HeroSection() {
   return (
     <section id="home" className="relative h-[100dvh] min-h-0 max-h-[100dvh] overflow-hidden bg-primary text-white">
       <div className="absolute inset-0">
-        {slides.length > 0 && <motion.div
-          key={slides[current].src}
+        {slide && <motion.div
+          key={slide.src}
           className="absolute inset-0"
-          initial={{ opacity: 0 }}
+          initial={current === 0 ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }}
         >
-          <Image
-            src={slides[current].src}
-            alt={slides[current].alt}
-            fill
-            priority
-            unoptimized
-            sizes="100vw"
-            className="object-cover object-[72%_center] sm:object-[68%_center]"
-          />
+          {isBundledHero ? (
+            <picture>
+              <source media="(max-width: 767px)" srcSet={siteAssetUrl(slide.src, 960)} />
+              {/* The picture element selects a bundled size while keeping admin overrides. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={siteAssetUrl(slide.src, 1600)}
+                alt={slide.alt}
+                fetchPriority={current === 0 ? 'high' : 'auto'}
+                className="absolute inset-0 h-full w-full object-cover object-[72%_center] sm:object-[68%_center]"
+              />
+            </picture>
+          ) : (
+            <Image
+              src={siteAssetUrl(slide.src)}
+              alt={slide.alt}
+              fill
+              fetchPriority={current === 0 ? 'high' : 'auto'}
+              loading="eager"
+              unoptimized={!slide.src.startsWith('https://res.cloudinary.com/')}
+              sizes="100vw"
+              className="object-cover object-[72%_center] sm:object-[68%_center]"
+            />
+          )}
         </motion.div>}
       </div>
       <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(4,28,19,0.48)_0%,rgba(4,28,19,0.435)_38%,rgba(4,28,19,0.12)_72%,rgba(4,28,19,0.06)_100%)]" />

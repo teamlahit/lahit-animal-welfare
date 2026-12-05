@@ -37,7 +37,7 @@ export default function BlogPage() {
         <Container>
           <span className="eyebrow text-accent">LAHIT blogs</span>
           <h1 className="display-title mt-5 max-w-5xl text-[2.9rem] uppercase sm:mt-7 sm:text-8xl lg:text-9xl">Rescue, recovery and community.</h1>
-          <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/62 sm:mt-8 sm:text-lg">Browse all LAHIT updates by category, including rescue stories, medical updates, feeding drives, adoption, and volunteer events.</p>
+          <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/62 sm:mt-8 sm:text-lg">Browse all LAHIT updates by category, including field updates, medical updates, feeding drives, adoption, and volunteer events.</p>
         </Container>
       </section>
       <section className="px-0 pb-16 pt-10 sm:pb-20 sm:pt-12 lg:pb-24 lg:pt-14">

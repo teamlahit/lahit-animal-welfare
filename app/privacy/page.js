@@ -5,7 +5,8 @@ import Container from '@/components/ui/Container';
 import LegalContactDetails from '@/components/LegalContactDetails';
 
 export const metadata = {
-  title: 'Privacy Policy | LAHIT Animal Welfare',
+  title: 'Privacy Policy',
+  alternates: { canonical: '/privacy/' },
   description: 'How LAHIT Animal Welfare collects, uses, stores and protects personal information.',
 };
 
@@ -26,5 +27,5 @@ function LegalSections() {
 }
 
 export default function PrivacyPolicyPage() {
-  return <main className="public-page min-h-screen bg-base-200"><Navbar /><section className="pt-32 pb-16 sm:pt-40 sm:pb-24"><Container size="md"><div className="mb-12 max-w-3xl"><span className="eyebrow text-secondary">Your information matters</span><h1 className="mt-6 text-4xl font-black tracking-[-0.055em] text-primary sm:text-6xl">Privacy Policy</h1><p className="mt-5 text-lg leading-relaxed text-primary/65">A plain-language explanation of how LAHIT handles information submitted through this website.</p><p className="mt-4 text-sm font-semibold uppercase tracking-[0.1em] text-primary/45">Last updated: 22 September 2026</p></div><LegalSections /><p className="mt-8 text-sm leading-relaxed text-primary/50">This page is a website policy draft based on the features currently present in the LAHIT application. It is not legal advice and should be reviewed with a qualified professional before publication.</p><Link href="/" className="mt-6 inline-flex font-bold text-primary underline decoration-primary/25 underline-offset-4">← Back to LAHIT</Link></Container></section><Footer /></main>;
+  return <main className="public-page min-h-screen bg-base-200"><Navbar /><section className="pt-32 pb-16 sm:pt-40 sm:pb-24"><Container size="md"><div className="mb-12 max-w-3xl"><span className="eyebrow text-secondary">Your information matters</span><h1 className="mt-6 text-4xl font-black tracking-[-0.055em] text-primary sm:text-6xl">Privacy Policy</h1><p className="mt-5 text-lg leading-relaxed text-primary/65">A plain-language explanation of how LAHIT handles information submitted through this website.</p><p className="mt-4 text-sm font-semibold uppercase tracking-[0.1em] text-primary/45">Last updated: 22 September 2026</p></div><LegalSections /><Link href="/" className="mt-6 inline-flex font-bold text-primary underline decoration-primary/25 underline-offset-4">← Back to LAHIT</Link></Container></section><Footer /></main>;
 }

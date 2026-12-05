@@ -23,7 +23,8 @@ const quickLinks = [
   { name: 'Animal rescue in Uttarkashi', href: '/uttarkashi/' },
   { name: 'About & Impact', href: '/#about' },
   { name: 'Report a Rescue', href: '/#emergency' },
-  { name: 'Rescue Stories', href: '/#stories' },
+  { name: 'Rescue Stories', href: '/rescues/' },
+  { name: 'Blog', href: '/blog/' },
   { name: 'Adopt', href: '/animals/' },
   { name: 'Volunteer', href: '/#volunteer' },
   { name: 'Donate', href: '/#donate' },
@@ -61,7 +62,7 @@ export default function Footer() {
               <div className="flex items-center gap-2 mb-6">
                 <div className="relative w-10 h-10 rounded-full overflow-hidden bg-base-100 shadow-md">
                   <Image
-                    src={siteAssetUrl('/lahit.png')}
+                    src={siteAssetUrl('/lahit.png', 96)}
                     alt="LAHIT Animal Welfare Logo"
                     fill
                     unoptimized

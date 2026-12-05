@@ -5,7 +5,8 @@ import Container from '@/components/ui/Container';
 import LegalContactDetails from '@/components/LegalContactDetails';
 
 export const metadata = {
-  title: 'Terms of Service | LAHIT Animal Welfare',
+  title: 'Terms of Service',
+  alternates: { canonical: '/terms/' },
   description: 'Terms that apply when you use the LAHIT Animal Welfare website and services.',
 };
 
@@ -23,5 +24,5 @@ const sections = [
 ];
 
 export default function TermsPage() {
-  return <main className="public-page min-h-screen bg-base-200"><Navbar /><section className="pt-32 pb-16 sm:pt-40 sm:pb-24"><Container size="md"><div className="mb-12 max-w-3xl"><span className="eyebrow text-secondary">Using LAHIT responsibly</span><h1 className="mt-6 text-4xl font-black tracking-[-0.055em] text-primary sm:text-6xl">Terms of Service</h1><p className="mt-5 text-lg leading-relaxed text-primary/65">The basic rules for using the LAHIT Animal Welfare website and submitting information to our team.</p><p className="mt-4 text-sm font-semibold uppercase tracking-[0.1em] text-primary/45">Last updated: 22 September 2026</p></div><div className="space-y-8 rounded-[2rem] border border-primary/10 bg-base-100 p-6 shadow-[0_12px_50px_rgba(11,51,36,0.06)] sm:p-10">{sections.map(([title, body]) => <section key={title} className="border-b border-primary/10 pb-8 last:border-b-0 last:pb-0"><h2 className="text-2xl font-black tracking-[-0.035em] text-primary">{title}</h2><div className="mt-4 space-y-4 leading-relaxed text-primary/70 [&_li]:ml-5 [&_li]:list-disc [&_ul]:space-y-2">{body}</div></section>)}</div><p className="mt-8 text-sm leading-relaxed text-primary/50">This page is a website terms draft based on the features currently present in the LAHIT application. It is not legal advice and should be reviewed with a qualified professional before publication.</p><Link href="/" className="mt-6 inline-flex font-bold text-primary underline decoration-primary/25 underline-offset-4">← Back to LAHIT</Link></Container></section><Footer /></main>;
+  return <main className="public-page min-h-screen bg-base-200"><Navbar /><section className="pt-32 pb-16 sm:pt-40 sm:pb-24"><Container size="md"><div className="mb-12 max-w-3xl"><span className="eyebrow text-secondary">Using LAHIT responsibly</span><h1 className="mt-6 text-4xl font-black tracking-[-0.055em] text-primary sm:text-6xl">Terms of Service</h1><p className="mt-5 text-lg leading-relaxed text-primary/65">The basic rules for using the LAHIT Animal Welfare website and submitting information to our team.</p><p className="mt-4 text-sm font-semibold uppercase tracking-[0.1em] text-primary/45">Last updated: 22 September 2026</p></div><div className="space-y-8 rounded-[2rem] border border-primary/10 bg-base-100 p-6 shadow-[0_12px_50px_rgba(11,51,36,0.06)] sm:p-10">{sections.map(([title, body]) => <section key={title} className="border-b border-primary/10 pb-8 last:border-b-0 last:pb-0"><h2 className="text-2xl font-black tracking-[-0.035em] text-primary">{title}</h2><div className="mt-4 space-y-4 leading-relaxed text-primary/70 [&_li]:ml-5 [&_li]:list-disc [&_ul]:space-y-2">{body}</div></section>)}</div><Link href="/" className="mt-6 inline-flex font-bold text-primary underline decoration-primary/25 underline-offset-4">← Back to LAHIT</Link></Container></section><Footer /></main>;
 }
