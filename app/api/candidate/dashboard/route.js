@@ -30,7 +30,7 @@ export async function GET() {
           totalApplications: applications.length,
           activeApplications: applications.filter((item) => !['approved', 'rejected'].includes(item.status)).length,
           totalReports: reports.length,
-          openReports: reports.filter((item) => !['resolved', 'dismissed'].includes(item.status)).length,
+          openReports: reports.filter((item) => !['resolved', 'dismissed', 'duplicate'].includes(item.status)).length,
         },
       },
     }, { headers: { 'Cache-Control': 'no-store' } });

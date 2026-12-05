@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Siren } from 'lucide-react';
 
-const labels = { new: 'Received', reviewing: 'Reviewing', dispatched: 'Team dispatched', resolved: 'Resolved', dismissed: 'Closed' };
-const classes = { new: 'bg-secondary/10 text-secondary', reviewing: 'bg-amber-500/10 text-amber-700', dispatched: 'bg-blue-500/10 text-blue-700', resolved: 'bg-success/15 text-green-800', dismissed: 'bg-primary/10 text-primary/55' };
+const labels = { new: 'Received', reviewing: 'Reviewing', dispatched: 'Team dispatched', resolved: 'Resolved', dismissed: 'Closed', duplicate: 'Duplicate report' };
+const classes = { new: 'bg-secondary/10 text-secondary', reviewing: 'bg-amber-500/10 text-amber-700', dispatched: 'bg-blue-500/10 text-blue-700', resolved: 'bg-success/15 text-green-800', dismissed: 'bg-primary/10 text-primary/55', duplicate: 'bg-violet-500/10 text-violet-700' };
 function dateLabel(value) { return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)); }
 
 export default function ReportsPage() {

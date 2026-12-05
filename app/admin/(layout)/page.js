@@ -97,6 +97,7 @@ const rescueStatusLabels = {
   dispatched: 'Dispatched',
   resolved: 'Resolved',
   dismissed: 'Dismissed',
+  duplicate: 'Duplicate',
 };
 
 function formatDate(date) {

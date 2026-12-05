@@ -1,11 +1,14 @@
 import mongoose from 'mongoose';
 
 export const RESCUE_STATUS_TRANSITIONS = {
-  new: ['reviewing', 'dismissed'],
-  reviewing: ['dispatched', 'dismissed'],
-  dispatched: ['resolved'],
+  new: ['reviewing', 'resolved', 'dismissed', 'duplicate'],
+  reviewing: ['resolved', 'dismissed', 'duplicate'],
+  // Existing in-progress records can finish without keeping this stage in
+  // the new workflow.
+  dispatched: ['resolved', 'dismissed', 'duplicate'],
   resolved: [],
   dismissed: [],
+  duplicate: [],
 };
 
 const RescueReportSchema = new mongoose.Schema({
@@ -22,7 +25,7 @@ const RescueReportSchema = new mongoose.Schema({
   image: { type: String, default: '' },
   status: {
     type: String,
-    enum: ['new', 'reviewing', 'dispatched', 'resolved', 'dismissed'],
+    enum: ['new', 'reviewing', 'dispatched', 'resolved', 'dismissed', 'duplicate'],
     default: 'new',
   },
   createdAt: { type: Date, default: Date.now },

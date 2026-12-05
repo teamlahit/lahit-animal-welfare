@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, CheckCircle2, Clock3, HeartHandshake, PawPrint, Plus, Siren, Sparkles } from 'lucide-react';
 
-const statusLabels = { new: 'Received', contacted: 'Contacted', screening: 'Screening', approved: 'Approved', rejected: 'Closed', reviewing: 'Reviewing', dispatched: 'Team dispatched', resolved: 'Resolved', dismissed: 'Closed' };
-const statusClasses = { new: 'bg-secondary/10 text-secondary', contacted: 'bg-blue-500/10 text-blue-700', screening: 'bg-amber-500/10 text-amber-700', approved: 'bg-success/15 text-green-800', rejected: 'bg-error/10 text-error', reviewing: 'bg-amber-500/10 text-amber-700', dispatched: 'bg-blue-500/10 text-blue-700', resolved: 'bg-success/15 text-green-800', dismissed: 'bg-primary/10 text-primary/55' };
+const statusLabels = { new: 'Received', contacted: 'Contacted', screening: 'Screening', approved: 'Approved', rejected: 'Closed', reviewing: 'Reviewing', dispatched: 'Team dispatched', resolved: 'Resolved', dismissed: 'Closed', duplicate: 'Duplicate report' };
+const statusClasses = { new: 'bg-secondary/10 text-secondary', contacted: 'bg-blue-500/10 text-blue-700', screening: 'bg-amber-500/10 text-amber-700', approved: 'bg-success/15 text-green-800', rejected: 'bg-error/10 text-error', reviewing: 'bg-amber-500/10 text-amber-700', dispatched: 'bg-blue-500/10 text-blue-700', resolved: 'bg-success/15 text-green-800', dismissed: 'bg-primary/10 text-primary/55', duplicate: 'bg-violet-500/10 text-violet-700' };
 
 function dateLabel(value) {
   return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
