@@ -12,6 +12,7 @@ import { getClientJson } from '@/lib/client-fetch';
 
 export default function EmergencyRescue() {
   const sectionRef = useRef(null);
+  const dialogRef = useRef(null);
   const isInView = useInView(sectionRef, { once: true, margin: '-100px' });
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -41,8 +42,43 @@ export default function EmergencyRescue() {
   useEffect(() => {
     if (!isFormOpen) return;
     const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previousOverflow; };
+    const frame = window.requestAnimationFrame(() => {
+      dialogRef.current?.querySelector('[data-dialog-initial-focus]')?.focus();
+    });
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsFormOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusable.length) {
+        event.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) previouslyFocused.focus();
+    };
   }, [isFormOpen]);
 
   const {
@@ -226,7 +262,7 @@ export default function EmergencyRescue() {
                 <div className="w-20 h-20 bg-secondary/10 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Phone className="w-10 h-10 text-secondary" />
                 </div>
-                <h3 id="rescue-report-title" className="text-2xl font-bold text-primary mb-2">
+                <h3 className="text-2xl font-bold text-primary mb-2">
                   Emergency Hotline
                 </h3>
                 <p className="text-primary/70 mb-4">Call us or submit a rescue report</p>
@@ -257,6 +293,36 @@ export default function EmergencyRescue() {
             </motion.div>
           </motion.div>
         </div>
+        <noscript>
+          <div className="mt-10 rounded-3xl bg-base-100 p-6 text-primary shadow-xl sm:p-8">
+            <h3 className="mb-4 text-xl font-bold sm:text-2xl">Report an Injured Animal</h3>
+            <form method="post" action="/api/rescue-reports" className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="rescue-fallback-name" className="mb-1 block text-sm font-medium">Your name</label>
+                <input id="rescue-fallback-name" name="name" required autoComplete="name" className="input input-bordered w-full" />
+              </div>
+              <div>
+                <label htmlFor="rescue-fallback-phone" className="mb-1 block text-sm font-medium">Phone number</label>
+                <input id="rescue-fallback-phone" name="phone" required type="tel" autoComplete="tel" className="input input-bordered w-full" />
+              </div>
+              <div>
+                <label htmlFor="rescue-fallback-animal" className="mb-1 block text-sm font-medium">Animal type</label>
+                <select id="rescue-fallback-animal" name="animalType" className="select select-bordered w-full">
+                  {['Dog', 'Cat', 'Cow', 'Bird', 'Other'].map((type) => <option key={type}>{type}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="rescue-fallback-location" className="mb-1 block text-sm font-medium">Location</label>
+                <input id="rescue-fallback-location" name="location" required className="input input-bordered w-full" />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="rescue-fallback-description" className="mb-1 block text-sm font-medium">Description</label>
+                <textarea id="rescue-fallback-description" name="description" required rows="3" className="textarea textarea-bordered w-full" />
+              </div>
+              <button type="submit" className="btn btn-primary sm:col-span-2">Submit rescue report</button>
+            </form>
+          </div>
+        </noscript>
       </Container>
 
       {/* Report Form Modal */}
@@ -274,16 +340,18 @@ export default function EmergencyRescue() {
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             className="rescue-report-sheet overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[1.5rem] bg-base-100 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[1.75rem] sm:p-8"
             onClick={(e) => e.stopPropagation()}
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="rescue-report-title"
+            tabIndex={-1}
           >
             {submitted ? (
-              <div className="text-center py-8">
+              <div className="text-center py-8" role="status" aria-live="polite">
                 <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mx-auto mb-4">
                   <Send className="w-8 h-8 text-primary-content" />
                 </div>
-                <h3 className="text-2xl font-bold text-primary mb-2">
+                <h3 id="rescue-report-title" className="text-2xl font-bold text-primary mb-2">
                   Report Submitted!
                 </h3>
                 <p className="text-primary/70">
@@ -306,84 +374,104 @@ export default function EmergencyRescue() {
                   </button>
                 </div>
 
-                <form onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-3 sm:space-y-4">
-                  {submitError && <div className="alert alert-error text-sm"><span>{submitError}</span></div>}
+                <form method="post" action="/api/rescue-reports" onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-3 sm:space-y-4">
+                  {submitError && <div className="alert alert-error text-sm" role="alert"><span>{submitError}</span></div>}
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="rescue-name" className="block text-sm font-medium text-primary mb-1">
                       Your Name
                     </label>
                     <input
                       {...register('name', { required: 'Name is required' })}
+                      id="rescue-name"
+                      required
+                      autoComplete="name"
+                      data-dialog-initial-focus
+                      aria-invalid={Boolean(errors.name)}
+                      aria-describedby={errors.name ? 'rescue-name-error' : undefined}
                       className="input input-bordered w-full"
                       placeholder="Enter your name"
                     />
                     {errors.name && (
-                      <p className="text-error text-sm mt-1">{errors.name.message}</p>
+                      <p id="rescue-name-error" role="alert" className="text-error text-sm mt-1">{errors.name.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="rescue-phone" className="block text-sm font-medium text-primary mb-1">
                       Phone Number
                     </label>
                     <input
                       {...register('phone', { required: 'Phone is required' })}
+                      id="rescue-phone"
+                      required
+                      type="tel"
+                      autoComplete="tel"
+                      aria-invalid={Boolean(errors.phone)}
+                      aria-describedby={errors.phone ? 'rescue-phone-error' : undefined}
                       className="input input-bordered w-full"
                       placeholder="Enter your phone number"
                     />
                     {errors.phone && (
-                      <p className="text-error text-sm mt-1">{errors.phone.message}</p>
+                      <p id="rescue-phone-error" role="alert" className="text-error text-sm mt-1">{errors.phone.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="rescue-animal-type" className="block text-sm font-medium text-primary mb-1">
                       Animal Type
                     </label>
-                    <select {...register('animalType')} className="select select-bordered w-full" defaultValue="Other">
+                    <select id="rescue-animal-type" {...register('animalType')} className="select select-bordered w-full" defaultValue="Other">
                       {['Dog', 'Cat', 'Cow', 'Bird', 'Other'].map((type) => <option key={type}>{type}</option>)}
                     </select>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="rescue-location" className="block text-sm font-medium text-primary mb-1">
                       Location
                     </label>
                     <input
                       {...register('location', { required: 'Location is required' })}
+                      id="rescue-location"
+                      required
+                      aria-invalid={Boolean(errors.location)}
+                      aria-describedby={errors.location ? 'rescue-location-error' : undefined}
                       className="input input-bordered w-full"
                       placeholder="Enter the location"
                     />
                     {errors.location && (
-                      <p className="text-error text-sm mt-1">{errors.location.message}</p>
+                      <p id="rescue-location-error" role="alert" className="text-error text-sm mt-1">{errors.location.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="rescue-description" className="block text-sm font-medium text-primary mb-1">
                       Description
                     </label>
                     <textarea
                       {...register('description', { required: 'Description is required' })}
+                      id="rescue-description"
+                      required
+                      aria-invalid={Boolean(errors.description)}
+                      aria-describedby={errors.description ? 'rescue-description-error' : undefined}
                       rows={2}
                       className="textarea textarea-bordered w-full"
                       placeholder="Describe the animal and its condition"
                     />
                     {errors.description && (
-                      <p className="text-error text-sm mt-1">{errors.description.message}</p>
+                      <p id="rescue-description-error" role="alert" className="text-error text-sm mt-1">{errors.description.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <div className="block text-sm font-medium text-primary mb-1">
                       Photo <span className="font-normal text-primary/45">(recommended)</span>
-                    </label>
-                    <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/25 bg-primary/[0.03] px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/[0.07]">
+                    </div>
+                    <label htmlFor="rescue-photo" className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/25 bg-primary/[0.03] px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/[0.07] focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
                       <Camera className="h-4 w-4" /> {reportImage ? 'Replace photo' : 'Take or upload a photo'}
-                      <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(event) => handleImageUpload(event.target.files?.[0])} />
+                      <input id="rescue-photo" type="file" accept="image/*" capture="environment" className="sr-only" aria-describedby={imageError ? 'rescue-photo-error' : undefined} onChange={(event) => handleImageUpload(event.target.files?.[0])} />
                     </label>
                     {reportImage && <Image src={reportImage} alt="Rescue report preview" width={600} height={240} unoptimized className="mt-3 h-24 w-full rounded-xl object-cover sm:h-28" />}
-                    {imageError && <p className="text-error text-sm mt-1">{imageError}</p>}
+                    {imageError && <p id="rescue-photo-error" role="alert" className="text-error text-sm mt-1">{imageError}</p>}
                   </div>
 
                   <Button

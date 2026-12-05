@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, useInView } from 'framer-motion';
 import { Users, CheckCircle2, Send, X, Loader2 } from 'lucide-react';
 import Container from './ui/Container';
@@ -11,6 +12,7 @@ import { getClientJson } from '@/lib/client-fetch';
 
 export default function VolunteerSection() {
   const sectionRef = useRef(null);
+  const dialogRef = useRef(null);
   const isInView = useInView(sectionRef, { once: true, margin: '-100px' });
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -65,8 +67,43 @@ export default function VolunteerSection() {
   useEffect(() => {
     if (!isFormOpen) return;
     const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previousOverflow; };
+    const frame = window.requestAnimationFrame(() => {
+      dialogRef.current?.querySelector('[data-dialog-initial-focus]')?.focus();
+    });
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsFormOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusable.length) {
+        event.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) previouslyFocused.focus();
+    };
   }, [isFormOpen]);
 
   const {
@@ -204,10 +241,49 @@ export default function VolunteerSection() {
             </Button>
           </motion.div>
         </div>
+        <noscript>
+          <div className="mt-10 rounded-3xl bg-base-100 p-6 text-primary shadow-xl sm:p-8">
+            <h3 className="mb-4 text-xl font-bold sm:text-2xl">Volunteer Application</h3>
+            <form method="post" action="/api/volunteers" className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="volunteer-fallback-name" className="mb-1 block text-sm font-medium">Full name</label>
+                <input id="volunteer-fallback-name" name="name" required autoComplete="name" className="input input-bordered w-full" />
+              </div>
+              <div>
+                <label htmlFor="volunteer-fallback-email" className="mb-1 block text-sm font-medium">Email address</label>
+                <input id="volunteer-fallback-email" name="email" type="email" required autoComplete="email" className="input input-bordered w-full" />
+              </div>
+              <div>
+                <label htmlFor="volunteer-fallback-phone" className="mb-1 block text-sm font-medium">Phone number</label>
+                <input id="volunteer-fallback-phone" name="phone" type="tel" required autoComplete="tel" className="input input-bordered w-full" />
+              </div>
+              <div>
+                <label htmlFor="volunteer-fallback-location" className="mb-1 block text-sm font-medium">City or location</label>
+                <input id="volunteer-fallback-location" name="location" required autoComplete="address-level2" className="input input-bordered w-full" />
+              </div>
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-2 text-sm font-medium">Areas of interest (select one or more)</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {activities.map((activity) => (
+                    <label key={activity} className="flex items-center gap-2">
+                      <input name="interest" type="checkbox" value={activity} className="checkbox checkbox-primary checkbox-sm" />
+                      <span>{activity}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="sm:col-span-2">
+                <label htmlFor="volunteer-fallback-message" className="mb-1 block text-sm font-medium">Message (optional)</label>
+                <textarea id="volunteer-fallback-message" name="message" rows="3" className="textarea textarea-bordered w-full" />
+              </div>
+              <button type="submit" className="btn btn-primary sm:col-span-2">Submit application</button>
+            </form>
+          </div>
+        </noscript>
       </Container>
 
       {/* Volunteer Form Modal */}
-      {isFormOpen && (
+      {isFormOpen && typeof document !== 'undefined' && createPortal(
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -221,13 +297,18 @@ export default function VolunteerSection() {
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             className="w-full max-h-[94svh] overflow-y-auto rounded-t-[1.75rem] bg-base-100 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:max-w-lg sm:rounded-[1.75rem] sm:p-8"
             onClick={(e) => e.stopPropagation()}
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="volunteer-form-title"
+            tabIndex={-1}
           >
             {submitted ? (
-              <div className="text-center py-8">
+              <div className="text-center py-8" role="status" aria-live="polite">
                 <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mx-auto mb-4">
                   <CheckCircle2 className="w-8 h-8 text-primary-content" />
                 </div>
-                <h3 className="text-2xl font-bold text-primary mb-2">
+                <h3 id="volunteer-form-title" className="text-2xl font-bold text-primary mb-2">
                   Application Submitted!
                 </h3>
                 <p className="text-primary/70">
@@ -237,35 +318,43 @@ export default function VolunteerSection() {
             ) : (
               <>
                 <div className="mb-6 flex items-center justify-between gap-3">
-                  <h3 className="min-w-0 text-xl font-bold text-primary sm:text-2xl">
+                  <h3 id="volunteer-form-title" className="min-w-0 text-xl font-bold text-primary sm:text-2xl">
                     Volunteer Application
                   </h3>
                   <button
+                    type="button"
                     onClick={() => setIsFormOpen(false)}
                     className="btn btn-ghost btn-circle btn-sm shrink-0"
+                    aria-label="Close volunteer application form"
                   >
                     <X className="w-6 h-6" />
                   </button>
                 </div>
 
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                  {submitError && <div className="alert alert-error text-sm"><span>{submitError}</span></div>}
+                <form method="post" action="/api/volunteers" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                  {submitError && <div className="alert alert-error text-sm" role="alert"><span>{submitError}</span></div>}
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="volunteer-name" className="block text-sm font-medium text-primary mb-1">
                       Full Name
                     </label>
                     <input
                       {...register('name', { required: 'Name is required' })}
+                      id="volunteer-name"
+                      required
+                      autoComplete="name"
+                      data-dialog-initial-focus
+                      aria-invalid={Boolean(errors.name)}
+                      aria-describedby={errors.name ? 'volunteer-name-error' : undefined}
                       className="input input-bordered w-full"
                       placeholder="Enter your full name"
                     />
                     {errors.name && (
-                      <p className="text-error text-sm mt-1">{errors.name.message}</p>
+                      <p id="volunteer-name-error" role="alert" className="text-error text-sm mt-1">{errors.name.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="volunteer-email" className="block text-sm font-medium text-primary mb-1">
                       Email Address
                     </label>
                     <input
@@ -277,48 +366,61 @@ export default function VolunteerSection() {
                           message: 'Invalid email address',
                         },
                       })}
+                      id="volunteer-email"
+                      required
+                      autoComplete="email"
+                      aria-invalid={Boolean(errors.email)}
+                      aria-describedby={errors.email ? 'volunteer-email-error' : undefined}
                       className="input input-bordered w-full"
                       placeholder="Enter your email"
                     />
                     {errors.email && (
-                      <p className="text-error text-sm mt-1">{errors.email.message}</p>
+                      <p id="volunteer-email-error" role="alert" className="text-error text-sm mt-1">{errors.email.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="volunteer-phone" className="block text-sm font-medium text-primary mb-1">
                       Phone Number
                     </label>
                     <input
                       {...register('phone', { required: 'Phone is required' })}
+                      id="volunteer-phone"
+                      required
+                      type="tel"
+                      autoComplete="tel"
+                      aria-invalid={Boolean(errors.phone)}
+                      aria-describedby={errors.phone ? 'volunteer-phone-error' : undefined}
                       className="input input-bordered w-full"
                       placeholder="Enter your phone number"
                     />
                     {errors.phone && (
-                      <p className="text-error text-sm mt-1">{errors.phone.message}</p>
+                      <p id="volunteer-phone-error" role="alert" className="text-error text-sm mt-1">{errors.phone.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="volunteer-location" className="block text-sm font-medium text-primary mb-1">
                       City/Location
                     </label>
                     <input
                       {...register('location', { required: 'Location is required' })}
+                      id="volunteer-location"
+                      required
+                      autoComplete="address-level2"
+                      aria-invalid={Boolean(errors.location)}
+                      aria-describedby={errors.location ? 'volunteer-location-error' : undefined}
                       className="input input-bordered w-full"
                       placeholder="Enter your city"
                     />
                     {errors.location && (
-                      <p className="text-error text-sm mt-1">{errors.location.message}</p>
+                      <p id="volunteer-location-error" role="alert" className="text-error text-sm mt-1">{errors.location.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
-                      Areas of Interest
-                    </label>
                     <fieldset className="rounded-2xl border border-base-300 bg-base-200/50 p-2 sm:p-3">
-                      <legend className="sr-only">Select one or more areas of interest</legend>
+                      <legend className="mb-2 block text-sm font-medium text-primary">Areas of Interest</legend>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {activities.map((activity) => {
                           const isSelected = selectedInterestValues.includes(activity);
@@ -336,6 +438,8 @@ export default function VolunteerSection() {
                                 {...register('interest', { required: 'Please select an area' })}
                                 type="checkbox"
                                 value={activity}
+                                aria-invalid={Boolean(errors.interest)}
+                                aria-describedby={errors.interest ? 'volunteer-interest-error' : undefined}
                                 className="checkbox checkbox-primary checkbox-sm mt-0.5 shrink-0"
                               />
                               <span>{activity}</span>
@@ -346,16 +450,17 @@ export default function VolunteerSection() {
                     </fieldset>
                     <p className="mt-1 text-xs text-primary/55">Choose one or more areas.</p>
                     {errors.interest && (
-                      <p className="text-error text-sm mt-1">{errors.interest.message}</p>
+                      <p id="volunteer-interest-error" role="alert" className="text-error text-sm mt-1">{errors.interest.message}</p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-primary mb-1">
+                    <label htmlFor="volunteer-message" className="block text-sm font-medium text-primary mb-1">
                       Message (Optional)
                     </label>
                     <textarea
                       {...register('message')}
+                      id="volunteer-message"
                       rows={3}
                       className="textarea textarea-bordered w-full"
                       placeholder="Tell us why you want to volunteer"
@@ -375,7 +480,8 @@ export default function VolunteerSection() {
               </>
             )}
           </motion.div>
-        </motion.div>
+        </motion.div>,
+        document.body,
       )}
     </section>
   );
