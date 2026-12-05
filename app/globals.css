@@ -798,3 +798,12 @@ button {
     padding: 1.1rem;
   }
 }
+
+
+.rescue-detail-dialog,
+.admin-media-dialog,
+.admin-volunteer-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
