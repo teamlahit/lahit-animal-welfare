@@ -1,11 +1,43 @@
+const mobileStaging = process.env.LAHIT_MOBILE_STAGING === '1';
+
+if (process.env.VERCEL_GIT_COMMIT_REF === 'mobile-staging' || mobileStaging) {
+  if (!mobileStaging) {
+    throw new Error('Deploy mobile-staging from the dedicated LAHIT staging project.');
+  }
+
+  const stagingDatabase = /^mongodb(?:\+srv)?:\/\/[^/?#]+\/lahit_mobile_staging(?:\?|$)/;
+  if (!stagingDatabase.test(process.env.MONGODB_URI ?? '')) {
+    throw new Error('Mobile staging requires a connection URI for the lahit_mobile_staging database.');
+  }
+
+  const stagingUrl = new URL(process.env.NEXTAUTH_URL ?? '');
+  const siteUrl = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '');
+  if (
+    stagingUrl.protocol !== 'https:' ||
+    stagingUrl.origin !== siteUrl.origin ||
+    /(?:^|\.)lahitanimalwelfaregroup\.com$/i.test(stagingUrl.hostname)
+  ) {
+    throw new Error('Mobile staging requires matching NextAuth and site URLs on a separate HTTPS host.');
+  }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(process.env.LAHIT_MOBILE_LOCAL === '1' ? { distDir: '.next-mobile-local' } : {}),
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'res.cloudinary.com' },
       { protocol: 'https', hostname: 'images.unsplash.com' },
     ],
   },
+  ...(mobileStaging ? {
+    async headers() {
+      return [{
+        source: '/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      }];
+    },
+  } : {}),
   trailingSlash: true,
   reactStrictMode: false,
 };
