@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -36,6 +37,8 @@ function createUuid() {
 }
 
 export default function ReportRescueScreen() {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 960;
   const router = useRouter();
   const { apiFetch, user } = useSession();
   const [animalType, setAnimalType] = useState('Dog');
@@ -176,7 +179,7 @@ export default function ReportRescueScreen() {
         <BrandLockup compact markOnly />
       </View>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, isWide && styles.contentWide]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.heading}>
             <Text style={styles.eyebrow}>RESCUE INTAKE</Text>
             <Text accessibilityRole="header" style={styles.title}>Report an animal in need</Text>
@@ -292,7 +295,8 @@ const styles = StyleSheet.create({
   backButton: { minWidth: 78, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },
   backArrow: { marginTop: -2, color: colors.forest, fontSize: 25, lineHeight: 28 },
   backText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 20, paddingBottom: 32 },
+  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 32 },
+  contentWide: { maxWidth: 820, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 44 },
   heading: { marginBottom: 16 },
   eyebrow: { color: colors.terracotta, fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
   title: { marginTop: 7, color: colors.ink, fontSize: 27, lineHeight: 33, fontWeight: '900', letterSpacing: -0.8 },
@@ -300,7 +304,7 @@ const styles = StyleSheet.create({
   notice: { marginBottom: 14, padding: 14, borderWidth: 1, borderColor: '#ead3c5', borderRadius: 16, backgroundColor: '#fff8f2' },
   noticeTitle: { color: '#8d5239', fontSize: 12, fontWeight: '900' },
   noticeBody: { marginTop: 4, color: colors.body, fontSize: 11, lineHeight: 17 },
-  formCard: { padding: 18, borderWidth: 1, borderColor: colors.border, borderRadius: 22, backgroundColor: colors.surface },
+  formCard: { padding: 20, borderWidth: 1, borderColor: colors.border, borderRadius: 23, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   requiredHint: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 21, marginBottom: 2 },
   sectionNumber: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surfaceSoft },

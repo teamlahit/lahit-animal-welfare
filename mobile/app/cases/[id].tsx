@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -59,6 +60,8 @@ function formatDate(value?: string) {
 }
 
 export default function CaseDetailScreen() {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 1100;
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { apiFetch, status, user } = useSession();
@@ -308,7 +311,7 @@ export default function CaseDetailScreen() {
           </View>
         </View>
       ) : report ? (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, isWide && styles.contentWide]} showsVerticalScrollIndicator={false}>
           <View style={styles.heroCard}>
             <View style={styles.heroTop}>
               <View style={styles.caseLabel}><View style={styles.caseDot} /><Text style={styles.eyebrow}>RESCUE REPORT</Text></View>
@@ -571,13 +574,14 @@ export default function CaseDetailScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  topBar: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  topBar: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
   backButton: { minWidth: 78, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },
   backArrow: { marginTop: -2, color: colors.forest, fontSize: 25, lineHeight: 28 },
   backText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   topTitle: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
-  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 30, gap: 13 },
-  heroCard: { padding: 19, borderRadius: 23, backgroundColor: colors.forestDeep },
+  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 30, gap: 14 },
+  contentWide: { maxWidth: 1000, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 42, gap: 17 },
+  heroCard: { padding: 22, borderRadius: 25, backgroundColor: colors.forestDeep },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   caseLabel: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   caseDot: { width: 6, height: 6, borderRadius: 99, backgroundColor: '#d3a18b' },
@@ -590,7 +594,7 @@ const styles = StyleSheet.create({
   directionsButton: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 5 },
   directionsText: { color: '#e9cbb9', fontSize: 11, fontWeight: '900' },
   assignmentSummary: { marginTop: 12, color: '#d8e5da', fontSize: 11, fontWeight: '700' },
-  infoCard: { padding: 18, borderWidth: 1, borderColor: colors.border, borderRadius: 21, backgroundColor: colors.surface },
+  infoCard: { padding: 21, borderWidth: 1, borderColor: colors.border, borderRadius: 22, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   sectionEyebrow: { color: colors.terracotta, fontSize: 8, fontWeight: '900', letterSpacing: 1.3 },
   sectionTitle: { marginTop: 4, color: colors.ink, fontSize: 17, fontWeight: '900' },
   description: { marginTop: 10, color: colors.body, fontSize: 13, lineHeight: 21 },

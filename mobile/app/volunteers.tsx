@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,6 +49,8 @@ function statusColor(status: Application['status']) {
 }
 
 export default function VolunteersScreen() {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 1100;
   const router = useRouter();
   const { apiFetch, user } = useSession();
   const [applications, setApplications] = useState<Application[]>([]);
@@ -123,11 +126,11 @@ export default function VolunteersScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, isWide && styles.topBarWide]}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}><Text style={styles.backText}>‹  Cases</Text></Pressable>
         <BrandLockup compact />
       </View>
-      <View style={styles.heading}>
+      <View style={[styles.heading, isWide && styles.headingWide]}>
         <Text style={styles.eyebrow}>ADMIN TOOLS</Text>
         <Text accessibilityRole="header" style={styles.title}>Volunteers</Text>
         <Text style={styles.subtitle}>Review applications and manage access to LAHIT Connect.</Text>
@@ -160,12 +163,14 @@ export default function VolunteersScreen() {
         <FlatList
           data={visibleApplications}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={visibleApplications.length ? styles.list : styles.emptyList}
+          contentContainerStyle={[visibleApplications.length ? styles.list : styles.emptyList, isWide && styles.listWide]}
+          numColumns={isWide ? 2 : 1}
+          columnWrapperStyle={isWide ? styles.columnWrapper : undefined}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadApplications(true)} tintColor={colors.forest} />}
           renderItem={({ item }) => {
             const busy = busyId === item._id;
             return (
-              <View style={styles.card}>
+              <View style={[styles.card, isWide && styles.cardWide]}>
                 <View style={styles.cardHeader}>
                   <View style={styles.avatar}><Text style={styles.avatarText}>{item.name.trim().charAt(0).toUpperCase()}</Text></View>
                   <View style={styles.identity}>
@@ -208,16 +213,18 @@ function ActionButton({ label, onPress, disabled, primary, destructive }: { labe
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  topBar: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  topBar: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
+  topBarWide: { paddingHorizontal: 46 },
   backButton: { minHeight: 40, justifyContent: 'center', paddingRight: 12 },
   backText: { color: colors.forest, fontSize: 14, fontWeight: '800' },
   heading: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 16 },
+  headingWide: { width: '100%', maxWidth: 1250, alignSelf: 'center', paddingHorizontal: 34, paddingTop: 30, paddingBottom: 22 },
   eyebrow: { color: colors.terracotta, fontSize: 11, fontWeight: '900', letterSpacing: 1.6 },
   title: { marginTop: 6, color: colors.ink, fontSize: 32, fontWeight: '900', letterSpacing: -0.9 },
   subtitle: { marginTop: 7, color: colors.body, fontSize: 14, lineHeight: 21 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { marginTop: 12, color: colors.body, fontSize: 14, fontWeight: '600' },
-  filterSection: { paddingBottom: 10 },
+  filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingBottom: 10 },
   filterRow: { gap: 8, paddingHorizontal: 18, paddingVertical: 2 },
   filterChip: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
   filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
@@ -227,8 +234,11 @@ const styles = StyleSheet.create({
   filterCountSelected: { color: colors.forest, backgroundColor: colors.white },
   resultCount: { marginHorizontal: 20, marginTop: 8, color: colors.muted, fontSize: 10, fontWeight: '700' },
   list: { paddingHorizontal: 18, paddingBottom: 28, gap: 12 },
+  listWide: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 34, paddingBottom: 40, gap: 14 },
+  columnWrapper: { gap: 14 },
   emptyList: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingBottom: 28 },
-  card: { padding: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  card: { padding: 18, borderRadius: 21, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  cardWide: { flex: 1, minWidth: 0, marginBottom: 2, padding: 21 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceSoft },
   avatarText: { color: colors.forest, fontSize: 17, fontWeight: '900' },
