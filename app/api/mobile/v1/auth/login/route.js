@@ -33,6 +33,9 @@ export async function POST(request) {
       return mobileError('invalid_credentials', 'Email or password is incorrect.', 401);
     }
     await clearMobileLoginAttempts(attempt.keyHash);
+    if (user.isActive === false) {
+      return mobileError('account_unavailable', 'This account is not active.', 403);
+    }
     if (!['admin', 'editor', 'volunteer'].includes(user.role)) {
       return mobileError('account_unavailable', 'This account cannot use the mobile app.', 403);
     }

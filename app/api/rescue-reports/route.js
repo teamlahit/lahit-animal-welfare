@@ -6,6 +6,8 @@ import { apiErrorResponse } from '@/lib/api-error';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { uploadImageSource } from '@/lib/cloudinary';
+import { CaseWorkflowError, createRescueCase } from '@/lib/case-service';
+import { evidenceImagesForAssets } from '@/lib/mobile-evidence';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +31,14 @@ export async function GET(request) {
       return NextResponse.json({ success: true, data: { newCount } }, { headers: { 'Cache-Control': 'no-store' } });
     }
     const reports = await RescueReport.find().sort({ createdAt: -1 }).lean();
-    return NextResponse.json({ success: true, data: reports }, { headers: { 'Cache-Control': 'no-store' } });
+    const assetIds = reports.flatMap((report) => report.evidenceAssetIds || []);
+    const evidenceImages = await evidenceImagesForAssets(assetIds);
+    const imagesById = new Map(evidenceImages.map((image) => [image.id, image]));
+    const data = reports.map((report) => ({
+      ...report,
+      evidenceImages: (report.evidenceAssetIds || []).map((assetId) => imagesById.get(assetId)).filter(Boolean),
+    }));
+    return NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return apiErrorResponse(error);
   }
@@ -54,7 +63,7 @@ export async function POST(request) {
     const uploadedImage = body.image
       ? await uploadImageSource(body.image, { folder: 'lahit/rescue-reports' })
       : null;
-    const report = await RescueReport.create({
+    const result = await createRescueCase({
       reporterName: body.reporterName || body.name,
       reporterEmail: session?.user?.role === 'volunteer' ? session.user.email : body.reporterEmail || '',
       phone: body.phone,
@@ -62,11 +71,18 @@ export async function POST(request) {
       location: body.location,
       description: body.description,
       image: uploadedImage?.secure_url || '',
+    }, {
+      actor: session?.user ? { ...session.user, surface: 'web' } : null,
+      source: 'website',
     });
+    const report = result.report;
     if (isNativeForm) return nativeFormResponse('Rescue report received', 'Your report was received by LAHIT. Volunteers may not be available immediately or able to respond. For veterinary assistance, call 1962.', 201);
     return NextResponse.json({ success: true, data: report }, { status: 201 });
   } catch (error) {
     if (isNativeForm) return nativeFormResponse('Report could not be submitted', 'Please try again. For veterinary assistance, call 1962 first.', 500);
+    if (error instanceof CaseWorkflowError) {
+      return NextResponse.json({ success: false, error: error.message, code: error.code, ...error.details }, { status: error.status });
+    }
     return apiErrorResponse(error);
   }
 }

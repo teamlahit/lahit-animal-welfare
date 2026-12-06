@@ -3,6 +3,9 @@ import connectDB from '@/lib/mongodb';
 import RescueReport from '@/models/RescueReport';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
+import { CaseWorkflowError, createRescueCase } from '@/lib/case-service';
+import { toMobileReport } from '@/lib/mobile-case-view';
+import { evidenceImagesForAssets } from '@/lib/mobile-evidence';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -26,24 +29,11 @@ function decodeCursor(value) {
   }
 }
 
-function toReportSummary(report, user) {
-  const data = {
-    id: report._id.toString(),
-    animalType: report.animalType,
-    status: report.status,
-    location: report.location,
-    description: report.description,
-    createdAt: report.createdAt,
-    updatedAt: report.updatedAt,
-  };
-  if (user.role === 'admin' || user.role === 'editor') {
-    data.reporter = {
-      name: report.reporterName,
-      email: report.reporterEmail || '',
-      phone: report.phone,
-    };
+function workflowFailure(error) {
+  if (error instanceof CaseWorkflowError) {
+    return mobileError(error.code, error.message, error.status, error.details);
   }
-  return data;
+  return mobileServerError();
 }
 
 export async function GET(request) {
@@ -69,7 +59,13 @@ export async function GET(request) {
     }
 
     if (auth.user.role === 'volunteer') {
-      filters.push({ assignedVolunteerId: auth.user._id });
+      const view = searchParams.get('view') || 'assigned';
+      if (!['assigned', 'submitted'].includes(view)) {
+        return mobileError('invalid_view', 'Choose assigned or submitted reports.', 400);
+      }
+      filters.push(view === 'submitted'
+        ? { submittedByUserId: auth.user._id }
+        : { assignedVolunteerId: auth.user._id });
     }
 
     if (searchParams.has('cursor')) {
@@ -86,7 +82,7 @@ export async function GET(request) {
     await connectDB();
     const query = filters.length ? { $and: filters } : {};
     const reports = await RescueReport.find(query)
-      .select('_id animalType status location description createdAt updatedAt reporterName reporterEmail phone')
+      .select('_id source submittedByUserId animalType status location locationCoordinates description revision assignment assignedVolunteerId duplicateOf evidenceAssetIds createdAt updatedAt reporterName reporterEmail phone')
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit + 1)
       .lean();
@@ -94,10 +90,39 @@ export async function GET(request) {
     const page = hasMore ? reports.slice(0, limit) : reports;
     return mobileJson({
       success: true,
-      data: page.map((report) => toReportSummary(report, auth.user)),
+      data: await Promise.all(page.map(async (report) => {
+        const data = toMobileReport(report, { ...auth.user.toObject(), surface: 'mobile' });
+        if (data.evidenceAssetIds?.length) data.evidenceImages = await evidenceImagesForAssets(data.evidenceAssetIds);
+        return data;
+      })),
       page: { nextCursor: hasMore ? encodeCursor(page[page.length - 1]) : null },
     });
   } catch {
     return mobileServerError();
+  }
+}
+
+export async function POST(request) {
+  try {
+    const auth = await authenticateMobileRequest(request);
+    if (!auth) return mobileUnauthorized();
+    if (!['admin', 'volunteer'].includes(auth.user.role)) {
+      return mobileError('forbidden', 'This account cannot submit rescue reports from the app.', 403);
+    }
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return mobileError('invalid_request', 'Submit a valid report form.', 400);
+    }
+    const result = await createRescueCase(body, {
+      actor: { ...auth.user.toObject(), surface: 'mobile' },
+      source: 'mobile',
+      idempotencyKey: request.headers.get('Idempotency-Key'),
+    });
+    return mobileJson(
+      { success: true, data: toMobileReport(result.report, { ...auth.user.toObject(), surface: 'mobile' }) },
+      result.replayed ? 200 : 201,
+    );
+  } catch (error) {
+    return workflowFailure(error);
   }
 }
