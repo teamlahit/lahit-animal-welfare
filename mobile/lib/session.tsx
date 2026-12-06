@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { ApiError, apiBaseUrl, requestApi, responseData } from './api';
 
 export type MobileRole = 'admin' | 'editor' | 'volunteer';
@@ -32,6 +33,30 @@ type SessionContextValue = {
 
 const REFRESH_TOKEN_KEY = 'lahit.mobile.refresh-token.v1';
 const SessionContext = createContext<SessionContextValue | null>(null);
+let webRefreshToken: string | null = null;
+
+function getRefreshToken() {
+  return Platform.OS === 'web'
+    ? Promise.resolve(webRefreshToken)
+    : SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+}
+
+function saveRefreshToken(token: string) {
+  if (Platform.OS === 'web') {
+    // Keep browser preview credentials in memory; native clients use secure storage.
+    webRefreshToken = token;
+    return Promise.resolve();
+  }
+  return SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token);
+}
+
+function deleteRefreshToken() {
+  if (Platform.OS === 'web') {
+    webRefreshToken = null;
+    return Promise.resolve();
+  }
+  return SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+}
 
 export function SessionProvider({ children }: React.PropsWithChildren) {
   const [status, setStatus] = useState<SessionStatus>('loading');
@@ -40,21 +65,21 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
   const refreshPromiseRef = useRef<Promise<SessionBundle | null> | null>(null);
 
   const saveSession = useCallback(async (next: SessionBundle) => {
-    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, next.refreshToken);
+    await saveRefreshToken(next.refreshToken);
     sessionRef.current = next;
     setUser(next.user);
     setStatus('signedIn');
   }, []);
 
   const clearSession = useCallback(async (removeRefreshToken = true) => {
-    if (removeRefreshToken) await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => {});
+    if (removeRefreshToken) await deleteRefreshToken().catch(() => {});
     sessionRef.current = null;
     setUser(null);
     setStatus('signedOut');
   }, []);
 
   const refreshFromStorage = useCallback(async () => {
-    const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+    const refreshToken = await getRefreshToken();
     if (!refreshToken) {
       await clearSession(false);
       return null;
@@ -107,7 +132,7 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
   }, [saveSession]);
 
   const logout = useCallback(async () => {
-    const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+    const refreshToken = await getRefreshToken();
     if (refreshToken) {
       try {
         await requestApi('auth/logout', {
