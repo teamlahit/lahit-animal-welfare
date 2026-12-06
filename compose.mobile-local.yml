@@ -1,0 +1,21 @@
+name: lahit-mobile-local
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "lahitMobileLocal", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27028:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { if (rs.status().ok !== 1) quit(1); } catch (error) { if (error.codeName !== 'NotYetInitialized') throw error; rs.initiate({_id:'lahitMobileLocal', members:[{_id:0, host:'localhost:27017'}]}); } quit(db.hello().isWritablePrimary ? 0 : 1);"
+      interval: 5s
+      timeout: 5s
+      retries: 15
+volumes:
+  mongo-data:
