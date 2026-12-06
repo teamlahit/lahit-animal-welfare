@@ -15,7 +15,9 @@ export class ApiError extends Error {
 function endpointFor(path: string) {
   if (!apiBaseUrl) throw new Error('Set EXPO_PUBLIC_API_BASE_URL to connect to LAHIT.');
   const base = `${apiBaseUrl.replace(/\/+$/, '')}/`;
-  return new URL(path.replace(/^\/+/, ''), base);
+  const endpoint = new URL(path.replace(/^\/+/, ''), base);
+  if (!endpoint.pathname.endsWith('/')) endpoint.pathname += '/';
+  return endpoint;
 }
 
 export async function requestApi(path: string, init: RequestInit = {}) {
