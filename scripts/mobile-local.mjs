@@ -89,6 +89,10 @@ async function seed() {
         }
       }
 
+      const volunteerOne = await User.findOne({ email: 'volunteer-one@lahit-mobile.test' })
+        .select('_id')
+        .session(session);
+
       for (const [id, status] of [
         ['680000000000000000000001', 'new'],
         ['680000000000000000000002', 'dispatched'],
@@ -102,6 +106,9 @@ async function seed() {
             location: 'Synthetic test landmark',
             description: 'Example rescue report for mobile pilot development.',
             status,
+          },
+          $set: {
+            assignedVolunteerId: id === '680000000000000000000002' ? volunteerOne?._id ?? null : null,
           },
         }, { session, upsert: true, runValidators: true });
       }

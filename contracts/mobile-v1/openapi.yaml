@@ -30,3 +30,183 @@ paths:
                   apiVersion:
                     type: string
                     const: v1
+  /auth/login:
+    post:
+      operationId: mobileLogin
+      summary: Create a mobile session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, maxLength: 1024 }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '400': { description: Invalid request }
+        '401': { description: Invalid credentials }
+        '403': { description: Account is not available to mobile }
+        '429': { description: Sign-in rate limit reached }
+  /auth/refresh:
+    post:
+      operationId: refreshMobileSession
+      summary: Rotate the refresh token and issue a new access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: Session refreshed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '401': { description: Invalid, expired, or reused refresh token }
+  /auth/logout:
+    post:
+      operationId: mobileLogout
+      summary: Revoke the current mobile session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200': { description: Session revoked or already absent }
+  /me:
+    get:
+      operationId: getMobileProfile
+      summary: Get the signed-in mobile user and capabilities
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Mobile profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/MobileUser' }
+        '401': { description: Missing or expired access token }
+  /reports:
+    get:
+      operationId: listMobileReports
+      summary: List the staff inbox or the volunteer's assigned reports
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: status
+          description: Comma-separated report statuses.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Role-scoped report page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, page]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Report' }
+                  page:
+                    type: object
+                    required: [nextCursor]
+                    properties:
+                      nextCursor: { type: [string, 'null'] }
+        '401': { description: Missing or expired access token }
+  /reports/{id}:
+    get:
+      operationId: getMobileReport
+      summary: Read one report when the signed-in role is allowed to see it
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Report detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/Report' }
+        '401': { description: Missing or expired access token }
+        '404': { description: Report not found or outside the user's scope }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    MobileUser:
+      type: object
+      required: [id, name, email, role, capabilities]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [admin, editor, volunteer] }
+        capabilities:
+          type: array
+          items: { type: string }
+    SessionResponse:
+      type: object
+      required: [success, accessToken, refreshToken, expiresIn, sessionExpiresAt, user]
+      properties:
+        success: { type: boolean, const: true }
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer }
+        sessionExpiresAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/MobileUser' }
+    Report:
+      type: object
+      required: [id, animalType, status, location, description, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        animalType: { type: string }
+        status: { type: string }
+        location: { type: string }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        reporter:
+          type: object
+          description: Returned only to staff roles.
+          properties:
+            name: { type: string }
+            email: { type: string, format: email }
+            phone: { type: string }

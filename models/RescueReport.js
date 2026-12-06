@@ -23,6 +23,12 @@ const RescueReportSchema = new mongoose.Schema({
   location: { type: String, required: true, trim: true },
   description: { type: String, required: true, trim: true },
   image: { type: String, default: '' },
+  assignedVolunteerId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+    index: true,
+  },
   status: {
     type: String,
     enum: ['new', 'reviewing', 'dispatched', 'resolved', 'dismissed', 'duplicate'],
