@@ -48,6 +48,7 @@ const reports = [
     location: 'Synthetic staging landmark B',
     description: 'SYNTHETIC LEGACY CASE. This is not a real rescue request.',
     status: 'dispatched',
+    assignedVolunteerEmail: 'volunteer-one@lahit-mobile.test',
   },
 ];
 
@@ -87,10 +88,20 @@ try {
       }
     }
 
+    const volunteerOne = await User.findOne({ email: 'volunteer-one@lahit-mobile.test' })
+      .select('_id')
+      .session(session);
+
     for (const report of reports) {
+      const { assignedVolunteerEmail, ...reportFields } = report;
       await RescueReport.updateOne(
         { _id: report._id },
-        { $setOnInsert: report },
+        {
+          $setOnInsert: reportFields,
+          $set: {
+            assignedVolunteerId: assignedVolunteerEmail ? volunteerOne?._id ?? null : null,
+          },
+        },
         { upsert: true, runValidators: true, session },
       );
     }

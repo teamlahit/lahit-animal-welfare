@@ -64,3 +64,9 @@ node --env-file=.env.mobile-staging scripts/mobile-staging-check.mjs api
 ```
 
 The database check inserts a temporary marker inside a transaction, reads it, rolls the transaction back, and checks that nothing persisted. The API check expects the versioned health response from the staging HTTPS origin. These checks complement the physical-device, media, and test-mail checks.
+
+## Phase 1 mobile sign-in
+
+The app signs in through the mobile API using the existing LAHIT account credentials. For the three staging fixtures, use `admin@lahit-mobile.test`, `volunteer-one@lahit-mobile.test`, or `volunteer-two@lahit-mobile.test` with the password supplied through `LAHIT_MOBILE_STAGING_SEED_PASSWORD` when those accounts were first created. Rerunning the seed does not reset their passwords.
+
+After deploying the Phase 1 seed update, rerun the seed script once to assign the synthetic legacy case to Volunteer One. This updates only the two fixed synthetic report IDs and does not reset any account password. The admin sees both synthetic reports; Volunteer One sees the assigned case; Volunteer Two has no assigned cases. The mobile list and detail screens are read-only in this phase. Password setup and reset continue through the existing website pages.
