@@ -124,21 +124,24 @@ export default function CasesScreen() {
       >
         <View style={styles.reportHeading}>
           <View style={styles.animalGroup}>
-            <View style={styles.animalMark}><Text style={styles.animalInitial}>{item.animalType.trim().charAt(0).toUpperCase() || 'R'}</Text></View>
+            <View style={styles.animalMark}><Text style={styles.animalInitial}>✦</Text></View>
             <View style={styles.animalTextGroup}>
               <Text style={styles.animalTitle}>{item.animalType} rescue</Text>
-              <Text style={styles.reportDate}>{dateLabel(item.createdAt)}</Text>
             </View>
           </View>
           <StatusBadge status={item.status} />
         </View>
-        <View style={styles.reportDivider} />
-        <Text style={styles.locationLabel}>LOCATION</Text>
-        <Text style={styles.location}>{item.location || 'Location not provided'}</Text>
+        <View style={styles.locationRow}>
+          <Text style={styles.locationPin}>⌖</Text>
+          <Text style={styles.location} numberOfLines={1}>{item.location || 'Location not provided'}</Text>
+        </View>
         <Text style={styles.description} numberOfLines={2}>{item.description || 'No description provided.'}</Text>
         <View style={styles.cardAction}>
-          <Text style={styles.cardActionText}>View case</Text>
-          <Text style={styles.cardArrow}>›</Text>
+          <Text style={styles.reportDate}>Reported {dateLabel(item.createdAt)}</Text>
+          <View style={styles.openCaseAction}>
+            <Text style={styles.cardActionText}>Open case</Text>
+            <Text style={styles.cardArrow}>›</Text>
+          </View>
         </View>
       </Pressable>
     );
@@ -170,18 +173,20 @@ export default function CasesScreen() {
         </View>
         <Text accessibilityRole="header" style={styles.title}>{roleTitle(user, volunteerView)}</Text>
         <Text style={styles.greeting}>{greeting}</Text>
-        {user?.role === 'volunteer' || user?.role === 'admin' ? (
-          <Pressable accessibilityRole="button" onPress={() => router.push('/report')} style={({ pressed }) => [styles.reportCta, pressed && styles.reportCtaPressed]}>
-            <Text style={styles.reportCtaPlus}>＋</Text>
-            <Text style={styles.reportCtaText}>Report a rescue</Text>
-          </Pressable>
-        ) : null}
-        {user?.role === 'admin' || user?.capabilities.includes('volunteers:manage') ? (
-          <Pressable accessibilityRole="button" onPress={() => router.push('/volunteers')} style={styles.volunteerCta}>
-            <Text style={styles.volunteerCtaText}>Manage volunteers</Text>
-            <Text style={styles.volunteerCtaArrow}>›</Text>
-          </Pressable>
-        ) : null}
+        <View style={styles.headingActions}>
+          {user?.role === 'volunteer' || user?.role === 'admin' ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/report')} style={({ pressed }) => [styles.reportCta, pressed && styles.reportCtaPressed]}>
+              <Text style={styles.reportCtaPlus}>＋</Text>
+              <Text style={styles.reportCtaText}>Report a rescue</Text>
+            </Pressable>
+          ) : null}
+          {user?.role === 'admin' || user?.capabilities.includes('volunteers:manage') ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/volunteers')} style={({ pressed }) => [styles.volunteerCta, pressed && styles.volunteerCtaPressed]}>
+              <Text style={styles.volunteerCtaText}>Volunteers</Text>
+              <Text style={styles.volunteerCtaArrow}>›</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       <View style={styles.filterSection}>
@@ -197,7 +202,6 @@ export default function CasesScreen() {
             })}
           </View>
         ) : null}
-        <Text style={styles.filterTitle}>Filter by status</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           {filters.map((filter) => {
             const selected = filter.key === statusFilter;
@@ -243,7 +247,12 @@ export default function CasesScreen() {
           }}
           onEndReachedThreshold={0.35}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadReports(true)} tintColor={colors.forest} colors={[colors.forest]} />}
-          ListHeaderComponent={<Text style={styles.listCount}>{reports.length} {reports.length === 1 ? 'case' : 'cases'} shown</Text>}
+          ListHeaderComponent={(
+            <View style={styles.listHeading}>
+              <Text style={styles.listCount}>{reports.length} {reports.length === 1 ? 'case' : 'cases'} shown</Text>
+              <Text style={styles.listHint}>Pull down to refresh</Text>
+            </View>
+          )}
           ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.listFooter} color={colors.forest} /> : undefined}
           ListEmptyComponent={(
             <View style={styles.emptyCard}>
@@ -278,18 +287,20 @@ const styles = StyleSheet.create({
   signOutPressed: { backgroundColor: colors.surfaceSoft },
   signOutDisabled: { opacity: 0.65 },
   signOutText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  heading: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 15 },
+  heading: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12 },
   rolePill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 99, backgroundColor: '#e9eee7' },
   onlineDot: { width: 6, height: 6, borderRadius: 99, backgroundColor: colors.forest },
   roleLabel: { color: colors.forest, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  title: { marginTop: 10, color: colors.ink, fontSize: 28, fontWeight: '900', letterSpacing: -0.8 },
-  greeting: { marginTop: 5, color: colors.body, fontSize: 13, lineHeight: 19 },
-  reportCta: { minHeight: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, alignSelf: 'flex-start', marginTop: 13, paddingHorizontal: 15, borderRadius: 13, backgroundColor: colors.forest },
+  title: { marginTop: 8, color: colors.ink, fontSize: 27, fontWeight: '900', letterSpacing: -0.8 },
+  greeting: { marginTop: 4, color: colors.body, fontSize: 13, lineHeight: 19 },
+  headingActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  reportCta: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12, borderRadius: 13, backgroundColor: colors.forest },
   reportCtaPressed: { opacity: 0.86 },
   reportCtaPlus: { color: colors.white, fontSize: 18, fontWeight: '700' },
   reportCtaText: { color: colors.white, fontSize: 12, fontWeight: '900' },
-  volunteerCta: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surface },
-  volunteerCtaText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
+  volunteerCta: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surface },
+  volunteerCtaPressed: { backgroundColor: colors.surfaceSoft },
+  volunteerCtaText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   volunteerCtaArrow: { marginLeft: 10, color: colors.forest, fontSize: 20, lineHeight: 22 },
   filterSection: { paddingBottom: 12 },
   viewToggle: { flexDirection: 'row', alignSelf: 'flex-start', marginHorizontal: 20, marginBottom: 15, padding: 4, borderRadius: 14, backgroundColor: colors.surfaceSoft },
@@ -297,30 +308,32 @@ const styles = StyleSheet.create({
   viewOptionSelected: { backgroundColor: colors.surface },
   viewOptionText: { color: colors.muted, fontSize: 11, fontWeight: '800' },
   viewOptionTextSelected: { color: colors.forest },
-  filterTitle: { marginHorizontal: 20, marginBottom: 8, color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  filterRow: { gap: 8, paddingHorizontal: 20 },
-  filterChip: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
+  filterRow: { gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
+  filterChip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
   filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
   filterText: { color: colors.body, fontSize: 11, fontWeight: '700' },
   filterTextSelected: { color: colors.white },
-  listContent: { paddingHorizontal: 18, paddingTop: 3, paddingBottom: 26 },
-  emptyContent: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 3, paddingBottom: 26 },
-  listCount: { marginHorizontal: 2, marginBottom: 10, color: colors.muted, fontSize: 11, fontWeight: '700' },
+  listContent: { paddingHorizontal: 18, paddingTop: 7, paddingBottom: 26 },
+  emptyContent: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 7, paddingBottom: 26 },
+  listHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9, paddingHorizontal: 2 },
+  listCount: { color: colors.ink, fontSize: 13, fontWeight: '900' },
+  listHint: { color: colors.muted, fontSize: 10, fontWeight: '600' },
   listFooter: { paddingVertical: 18 },
-  reportCard: { marginBottom: 12, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.04, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 1 },
+  reportCard: { marginBottom: 10, padding: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   reportPressed: { opacity: 0.88, transform: [{ scale: 0.995 }] },
   reportHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
   animalGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  animalMark: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.surfaceSoft },
-  animalInitial: { color: colors.forest, fontSize: 16, fontWeight: '900' },
+  animalMark: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surfaceSoft },
+  animalInitial: { color: colors.forest, fontSize: 15, fontWeight: '900' },
   animalTextGroup: { flex: 1 },
   animalTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' },
-  reportDate: { marginTop: 3, color: colors.muted, fontSize: 10, fontWeight: '600' },
-  reportDivider: { height: StyleSheet.hairlineWidth, marginTop: 14, marginBottom: 11, backgroundColor: colors.border },
-  locationLabel: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  location: { marginTop: 4, color: colors.ink, fontSize: 13, fontWeight: '800' },
-  description: { marginTop: 7, color: colors.body, fontSize: 12, lineHeight: 18 },
-  cardAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 12 },
+  reportDate: { color: colors.muted, fontSize: 10, fontWeight: '600' },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 13 },
+  locationPin: { color: colors.terracotta, fontSize: 15, fontWeight: '900' },
+  location: { flex: 1, color: colors.ink, fontSize: 12, fontWeight: '800' },
+  description: { marginTop: 6, color: colors.body, fontSize: 12, lineHeight: 18 },
+  cardAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 13, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  openCaseAction: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   cardActionText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
   cardArrow: { marginTop: -1, color: colors.forest, fontSize: 19, lineHeight: 19 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 26 },

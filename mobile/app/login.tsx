@@ -158,11 +158,8 @@ export default function LoginScreen() {
               >
                 {busy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryText}>Sign in</Text>}
               </Pressable>
-            </View>
-
-            <View style={styles.recoveryCard}>
-              <Text style={styles.recoveryTitle}>Need help signing in?</Text>
-              <Text style={styles.recoveryText}>Set or reset your password using the LAHIT account page.</Text>
+              <View style={styles.recoveryDivider} />
+              <Text style={styles.recoveryTitle}>Need to set or reset a password?</Text>
               <View style={styles.recoveryActions}>
                 <Pressable accessibilityRole="link" onPress={() => void openReset('/candidate/forgot/')} style={styles.recoveryLink}>
                   <Text style={styles.recoveryLinkText}>Volunteer password</Text>
@@ -212,12 +209,11 @@ const styles = StyleSheet.create({
   primaryPressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   primaryDisabled: { opacity: 0.45 },
   primaryText: { color: colors.white, fontSize: 15, fontWeight: '900', letterSpacing: 0.2 },
-  recoveryCard: { marginTop: 14, padding: 17, borderRadius: 19, backgroundColor: colors.surfaceSoft },
-  recoveryTitle: { color: colors.ink, fontSize: 13, fontWeight: '900' },
-  recoveryText: { marginTop: 4, color: colors.body, fontSize: 11, lineHeight: 16 },
-  recoveryActions: { flexDirection: 'row', gap: 9, marginTop: 13 },
-  recoveryLink: { flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, paddingHorizontal: 10, borderWidth: 1, borderColor: '#d5e1d6', borderRadius: 12, backgroundColor: colors.white },
+  recoveryDivider: { height: StyleSheet.hairlineWidth, marginTop: 20, marginBottom: 16, backgroundColor: colors.border },
+  recoveryTitle: { color: colors.body, fontSize: 11, fontWeight: '800', textAlign: 'center' },
+  recoveryActions: { flexDirection: 'row', gap: 9, marginTop: 10 },
+  recoveryLink: { flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 12, backgroundColor: colors.surfaceSoft },
   recoveryLinkText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
-  linkArrow: { color: colors.forest, fontSize: 18, lineHeight: 20 },
+  linkArrow: { color: colors.forest, fontSize: 16, lineHeight: 18 },
   footer: { marginTop: 18, color: colors.muted, fontSize: 10, textAlign: 'center' },
 });

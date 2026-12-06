@@ -87,7 +87,7 @@ export default function ReportRescueScreen() {
     }
   }
 
-  async function useCurrentLocation() {
+  async function requestCurrentLocation() {
     if (locationBusy) return;
     setLocationBusy(true);
     setLocationMessage('');
@@ -189,7 +189,15 @@ export default function ReportRescueScreen() {
           </View>
 
           <View style={styles.formCard}>
-            <Text style={styles.label}>Animal</Text>
+            <Text style={styles.requiredHint}>* Required to send this report</Text>
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionNumber}><Text style={styles.sectionNumberText}>01</Text></View>
+              <View style={styles.sectionHeadingCopy}>
+                <Text style={styles.sectionTitle}>Rescue details</Text>
+                <Text style={styles.sectionHint}>Tell us what is happening and where.</Text>
+              </View>
+            </View>
+            <Text style={styles.label}>Animal type *</Text>
             <View style={styles.chipRow}>
               {animalTypes.map((type) => (
                 <Pressable key={type} accessibilityRole="button" accessibilityState={{ selected: animalType === type }} onPress={() => setAnimalType(type)} style={[styles.chip, animalType === type && styles.chipSelected]}>
@@ -198,16 +206,7 @@ export default function ReportRescueScreen() {
               ))}
             </View>
 
-            <Text style={styles.label}>Your name</Text>
-            <TextInput value={reporterName} onChangeText={setReporterName} autoCapitalize="words" maxLength={160} placeholder="Name for the rescue team" placeholderTextColor={colors.muted} style={styles.input} />
-
-            <Text style={styles.label}>Callback phone</Text>
-            <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={40} placeholder="Phone number the team can call" placeholderTextColor={colors.muted} style={styles.input} />
-
-            <Text style={styles.label}>Email (optional)</Text>
-            <TextInput value={reporterEmail} onChangeText={setReporterEmail} keyboardType="email-address" autoCapitalize="none" maxLength={254} placeholder="you@example.com" placeholderTextColor={colors.muted} style={styles.input} />
-
-            <Text style={styles.label}>Landmark or exact location</Text>
+            <Text style={styles.label}>Landmark or exact location *</Text>
             <TextInput value={location} onChangeText={setLocation} maxLength={500} placeholder="Area, street, nearby shop, or a Maps link" placeholderTextColor={colors.muted} style={styles.input} />
 
             <Text style={styles.label}>Coordinates (optional)</Text>
@@ -216,16 +215,39 @@ export default function ReportRescueScreen() {
               <TextInput value={longitude} onChangeText={setLongitude} keyboardType="decimal-pad" maxLength={16} placeholder="Longitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
             </View>
             <Text style={styles.helper}>If you have the coordinates, enter both. The landmark is still required.</Text>
-            <Pressable accessibilityRole="button" disabled={locationBusy || submitting} onPress={() => void useCurrentLocation()} style={[styles.locationButton, (locationBusy || submitting) && styles.buttonMuted]}>
+            <Pressable accessibilityRole="button" disabled={locationBusy || submitting} onPress={() => void requestCurrentLocation()} style={[styles.locationButton, (locationBusy || submitting) && styles.buttonMuted]}>
               {locationBusy ? <ActivityIndicator size="small" color={colors.forest} /> : <Text style={styles.locationButtonText}>◎  Use current location</Text>}
             </Pressable>
             {locationMessage ? <Text accessibilityRole="alert" style={styles.helper}>{locationMessage}</Text> : null}
 
-            <Text style={styles.label}>What happened?</Text>
+            <Text style={styles.label}>What happened? *</Text>
             <TextInput value={description} onChangeText={setDescription} multiline maxLength={5000} placeholder="Describe the animal’s condition and what help is needed." placeholderTextColor={colors.muted} style={[styles.input, styles.descriptionInput]} />
 
-            <Text style={styles.label}>Photo evidence (optional)</Text>
-            <Text style={styles.helper}>A clear photo can help the rescue team assess the situation. Keep the landmark and phone details in the form.</Text>
+            <View style={styles.sectionDivider} />
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionNumber}><Text style={styles.sectionNumberText}>02</Text></View>
+              <View style={styles.sectionHeadingCopy}>
+                <Text style={styles.sectionTitle}>Your contact details</Text>
+                <Text style={styles.sectionHint}>The team may need to reach you about this report.</Text>
+              </View>
+            </View>
+            <Text style={styles.label}>Your name *</Text>
+            <TextInput value={reporterName} onChangeText={setReporterName} autoCapitalize="words" maxLength={160} placeholder="Name for the rescue team" placeholderTextColor={colors.muted} style={styles.input} />
+
+            <Text style={styles.label}>Callback phone *</Text>
+            <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={40} placeholder="Phone number the team can call" placeholderTextColor={colors.muted} style={styles.input} />
+
+            <Text style={styles.label}>Email <Text style={styles.optionalLabel}>OPTIONAL</Text></Text>
+            <TextInput value={reporterEmail} onChangeText={setReporterEmail} keyboardType="email-address" autoCapitalize="none" maxLength={254} placeholder="you@example.com" placeholderTextColor={colors.muted} style={styles.input} />
+
+            <View style={styles.sectionDivider} />
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionNumber}><Text style={styles.sectionNumberText}>03</Text></View>
+              <View style={styles.sectionHeadingCopy}>
+                <Text style={styles.sectionTitle}>Add a photo</Text>
+                <Text style={styles.sectionHint}>Optional, but a clear photo can help the team assess the situation.</Text>
+              </View>
+            </View>
             <View style={styles.photoActions}>
               <Pressable accessibilityRole="button" disabled={photoBusy || submitting} onPress={() => void choosePhoto(true)} style={[styles.photoButton, (photoBusy || submitting) && styles.buttonMuted]}>
                 <Text style={styles.photoButtonText}>Take photo</Text>
@@ -236,7 +258,7 @@ export default function ReportRescueScreen() {
             </View>
             {photo ? (
               <View style={styles.photoPreview}>
-                <Image source={{ uri: photo.uri }} style={styles.photoThumbnail} />
+                <Image accessibilityLabel="Selected rescue photo preview" source={{ uri: photo.uri }} style={styles.photoThumbnail} />
                 <View style={styles.photoCopy}>
                   <Text numberOfLines={1} style={styles.photoName}>{photo.fileName || 'Rescue photo'}</Text>
                   <Text style={styles.helper}>{uploadedAssetId ? 'Photo ready to attach' : 'Uploads securely when you send the report'}</Text>
@@ -279,7 +301,16 @@ const styles = StyleSheet.create({
   noticeTitle: { color: '#8d5239', fontSize: 12, fontWeight: '900' },
   noticeBody: { marginTop: 4, color: colors.body, fontSize: 11, lineHeight: 17 },
   formCard: { padding: 18, borderWidth: 1, borderColor: colors.border, borderRadius: 22, backgroundColor: colors.surface },
+  requiredHint: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 21, marginBottom: 2 },
+  sectionNumber: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surfaceSoft },
+  sectionNumberText: { color: colors.forest, fontSize: 10, fontWeight: '900', letterSpacing: 0.3 },
+  sectionHeadingCopy: { flex: 1 },
+  sectionTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' },
+  sectionHint: { marginTop: 3, color: colors.muted, fontSize: 10, lineHeight: 15 },
+  sectionDivider: { height: StyleSheet.hairlineWidth, marginTop: 21, backgroundColor: colors.border },
   label: { marginTop: 15, marginBottom: 7, color: colors.ink, fontSize: 11, fontWeight: '900' },
+  optionalLabel: { color: colors.muted, fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { minHeight: 35, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
   chipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },

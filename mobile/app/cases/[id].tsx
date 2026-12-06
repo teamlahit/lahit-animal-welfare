@@ -119,7 +119,7 @@ export default function CaseDetailScreen() {
   }, [loadReport, router, status]);
 
   useEffect(() => {
-    if (status === 'signedIn' && report) void loadActivity();
+    if (status === 'signedIn' && report?.id) void loadActivity();
   }, [loadActivity, report?.id, status]);
 
   async function performAction(action: string, extra: Record<string, unknown> = {}) {
@@ -332,68 +332,6 @@ export default function CaseDetailScreen() {
               </Text>
             ) : null}
           </View>
-
-          <View style={styles.infoCard}>
-            <Text style={styles.sectionEyebrow}>REPORT</Text>
-            <Text style={styles.sectionTitle}>What happened</Text>
-            <Text style={styles.description}>{report.description?.trim() || 'No description was provided.'}</Text>
-            {report.evidenceImages?.length ? (
-              <View style={styles.reportImages}>
-                {report.evidenceImages.map((image) => <Image key={image.id} source={{ uri: image.url }} style={styles.reportImage} />)}
-              </View>
-            ) : null}
-            <View style={styles.divider} />
-            <View style={styles.dateRow}>
-              <Text style={styles.dateLabel}>Reported</Text>
-              <Text style={styles.dateValue}>{formatDate(report.createdAt)}</Text>
-            </View>
-            {report.updatedAt ? (
-              <View style={[styles.dateRow, styles.updatedRow]}>
-                <Text style={styles.dateLabel}>Last updated</Text>
-                <Text style={styles.dateValue}>{formatDate(report.updatedAt)}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          {report.reporter ? (
-            <View style={styles.infoCard}>
-              <Text style={styles.sectionEyebrow}>CONTACT</Text>
-              <Text style={styles.sectionTitle}>Reporter</Text>
-              <Text style={styles.reporterName}>{report.reporter.name || 'Name not provided'}</Text>
-              {report.reporter.phone ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Call reporter at ${report.reporter.phone}`}
-                  onPress={() => void openContact(`tel:${report.reporter?.phone}`)}
-                  style={({ pressed }) => [styles.contactRow, pressed && styles.contactPressed]}
-                >
-                  <View style={styles.contactIcon}><Text style={styles.contactIconText}>P</Text></View>
-                  <View style={styles.contactCopy}>
-                    <Text style={styles.contactLabel}>Phone</Text>
-                    <Text style={styles.contactValue}>{report.reporter.phone}</Text>
-                  </View>
-                  <Text style={styles.contactAction}>Call ›</Text>
-                </Pressable>
-              ) : null}
-              {report.reporter.email ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Email reporter at ${report.reporter.email}`}
-                  onPress={() => void openContact(`mailto:${report.reporter?.email}`)}
-                  style={({ pressed }) => [styles.contactRow, pressed && styles.contactPressed]}
-                >
-                  <View style={styles.contactIcon}><Text style={styles.contactIconText}>@</Text></View>
-                  <View style={styles.contactCopy}>
-                    <Text style={styles.contactLabel}>Email</Text>
-                    <Text numberOfLines={1} style={styles.contactValue}>{report.reporter.email}</Text>
-                  </View>
-                  <Text style={styles.contactAction}>Email ›</Text>
-                </Pressable>
-              ) : null}
-              {contactError ? <Text accessibilityRole="alert" style={styles.contactError}>{contactError}</Text> : null}
-            </View>
-          ) : null}
-
           {report.allowedActions?.length ? (
             <View style={styles.infoCard}>
               <Text style={styles.sectionEyebrow}>NEXT STEP</Text>
@@ -495,6 +433,68 @@ export default function CaseDetailScreen() {
             </View>
           ) : null}
 
+          <View style={styles.infoCard}>
+            <Text style={styles.sectionEyebrow}>REPORT</Text>
+            <Text style={styles.sectionTitle}>What happened</Text>
+            <Text style={styles.description}>{report.description?.trim() || 'No description was provided.'}</Text>
+            {report.evidenceImages?.length ? (
+              <View style={styles.reportImages}>
+                {report.evidenceImages.map((image, index) => <Image key={image.id} accessibilityLabel={`Rescue report photo ${index + 1}`} source={{ uri: image.url }} style={styles.reportImage} />)}
+              </View>
+            ) : null}
+            <View style={styles.divider} />
+            <View style={styles.dateRow}>
+              <Text style={styles.dateLabel}>Reported</Text>
+              <Text style={styles.dateValue}>{formatDate(report.createdAt)}</Text>
+            </View>
+            {report.updatedAt ? (
+              <View style={[styles.dateRow, styles.updatedRow]}>
+                <Text style={styles.dateLabel}>Last updated</Text>
+                <Text style={styles.dateValue}>{formatDate(report.updatedAt)}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {report.reporter ? (
+            <View style={styles.infoCard}>
+              <Text style={styles.sectionEyebrow}>CONTACT</Text>
+              <Text style={styles.sectionTitle}>Reporter</Text>
+              <Text style={styles.reporterName}>{report.reporter.name || 'Name not provided'}</Text>
+              {report.reporter.phone ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Call reporter at ${report.reporter.phone}`}
+                  onPress={() => void openContact(`tel:${report.reporter?.phone}`)}
+                  style={({ pressed }) => [styles.contactRow, pressed && styles.contactPressed]}
+                >
+                  <View style={styles.contactIcon}><Text style={styles.contactIconText}>P</Text></View>
+                  <View style={styles.contactCopy}>
+                    <Text style={styles.contactLabel}>Phone</Text>
+                    <Text style={styles.contactValue}>{report.reporter.phone}</Text>
+                  </View>
+                  <Text style={styles.contactAction}>Call ›</Text>
+                </Pressable>
+              ) : null}
+              {report.reporter.email ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Email reporter at ${report.reporter.email}`}
+                  onPress={() => void openContact(`mailto:${report.reporter?.email}`)}
+                  style={({ pressed }) => [styles.contactRow, pressed && styles.contactPressed]}
+                >
+                  <View style={styles.contactIcon}><Text style={styles.contactIconText}>@</Text></View>
+                  <View style={styles.contactCopy}>
+                    <Text style={styles.contactLabel}>Email</Text>
+                    <Text numberOfLines={1} style={styles.contactValue}>{report.reporter.email}</Text>
+                  </View>
+                  <Text style={styles.contactAction}>Email ›</Text>
+                </Pressable>
+              ) : null}
+              {contactError ? <Text accessibilityRole="alert" style={styles.contactError}>{contactError}</Text> : null}
+            </View>
+          ) : null}
+
+
           {report.allowedActions?.includes('add_update') ? (
             <View style={styles.infoCard}>
               <Text style={styles.sectionEyebrow}>FIELD UPDATE</Text>
@@ -511,7 +511,7 @@ export default function CaseDetailScreen() {
               </View>
               {updatePhoto ? (
                 <View style={styles.photoPreview}>
-                  <Image source={{ uri: updatePhoto.uri }} style={styles.photoThumbnail} />
+                  <Image accessibilityLabel="Selected progress photo preview" source={{ uri: updatePhoto.uri }} style={styles.photoThumbnail} />
                   <View style={styles.photoCopy}>
                     <Text numberOfLines={1} style={styles.volunteerName}>{updatePhoto.fileName || 'Progress photo'}</Text>
                     <Text style={styles.formHint}>{uploadedUpdateAssetId ? 'Photo ready to attach' : 'Uploads securely when you post this update'}</Text>
@@ -555,7 +555,7 @@ export default function CaseDetailScreen() {
                   {entry.milestone ? <Text style={styles.activityMeta}>Milestone: {entry.milestone.replace(/[_-]+/g, ' ')}</Text> : null}
                   {entry.evidenceImages?.length ? (
                     <View style={styles.activityImages}>
-                      {entry.evidenceImages.map((image) => <Image key={image.id} source={{ uri: image.url }} style={styles.activityImage} />)}
+                      {entry.evidenceImages.map((image, index) => <Image key={image.id} accessibilityLabel={`Case update photo ${index + 1}`} source={{ uri: image.url }} style={styles.activityImage} />)}
                     </View>
                   ) : null}
                 </View>

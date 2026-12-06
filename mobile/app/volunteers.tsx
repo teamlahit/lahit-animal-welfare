@@ -5,6 +5,7 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -29,6 +30,15 @@ type Application = {
 };
 
 type ApplicationsResponse = { success: boolean; data: Application[] };
+type VolunteerFilter = 'all' | Application['status'];
+
+const volunteerFilters: Array<{ key: VolunteerFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'contacted', label: 'Contacted' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'rejected', label: 'Rejected' },
+];
 
 function statusColor(status: Application['status']) {
   if (status === 'approved') return colors.forest;
@@ -44,8 +54,12 @@ export default function VolunteersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<VolunteerFilter>('all');
   const [error, setError] = useState('');
   const canManage = user?.role === 'admin' || user?.capabilities.includes('volunteers:manage');
+  const visibleApplications = statusFilter === 'all'
+    ? applications
+    : applications.filter((application) => application.status === statusFilter);
 
   const loadApplications = useCallback(async (pullToRefresh = false) => {
     if (pullToRefresh) setRefreshing(true);
@@ -119,13 +133,34 @@ export default function VolunteersScreen() {
         <Text style={styles.subtitle}>Review applications and manage access to LAHIT Connect.</Text>
       </View>
       {error ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void loadApplications(true)}><Text style={styles.retry}>Retry</Text></Pressable></View> : null}
+      <View style={styles.filterSection}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {volunteerFilters.map((filter) => {
+            const selected = filter.key === statusFilter;
+            const count = filter.key === 'all' ? applications.length : applications.filter((application) => application.status === filter.key).length;
+            return (
+              <Pressable
+                key={filter.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => setStatusFilter(filter.key)}
+                style={[styles.filterChip, selected && styles.filterChipSelected]}
+              >
+                <Text style={[styles.filterText, selected && styles.filterTextSelected]}>{filter.label}</Text>
+                <Text style={[styles.filterCount, selected && styles.filterCountSelected]}>{count}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {!loading ? <Text style={styles.resultCount}>{visibleApplications.length} {visibleApplications.length === 1 ? 'application' : 'applications'}</Text> : null}
+      </View>
       {loading ? (
         <View style={styles.center}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.loadingText}>Loading applications…</Text></View>
       ) : (
         <FlatList
-          data={applications}
+          data={visibleApplications}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={applications.length ? styles.list : styles.emptyList}
+          contentContainerStyle={visibleApplications.length ? styles.list : styles.emptyList}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadApplications(true)} tintColor={colors.forest} />}
           renderItem={({ item }) => {
             const busy = busyId === item._id;
@@ -156,7 +191,7 @@ export default function VolunteersScreen() {
               </View>
             );
           }}
-          ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>No applications found</Text><Text style={styles.emptyText}>New volunteer applications will appear here.</Text></View>}
+          ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>{statusFilter === 'all' ? 'No applications found' : `No ${statusFilter} applications`}</Text><Text style={styles.emptyText}>{statusFilter === 'all' ? 'New volunteer applications will appear here.' : 'Choose another filter to see more applications.'}</Text></View>}
         />
       )}
     </SafeAreaView>
@@ -182,6 +217,15 @@ const styles = StyleSheet.create({
   subtitle: { marginTop: 7, color: colors.body, fontSize: 14, lineHeight: 21 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { marginTop: 12, color: colors.body, fontSize: 14, fontWeight: '600' },
+  filterSection: { paddingBottom: 10 },
+  filterRow: { gap: 8, paddingHorizontal: 18, paddingVertical: 2 },
+  filterChip: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
+  filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
+  filterText: { color: colors.body, fontSize: 11, fontWeight: '700' },
+  filterTextSelected: { color: colors.white },
+  filterCount: { minWidth: 17, overflow: 'hidden', borderRadius: 99, paddingHorizontal: 4, paddingVertical: 1, color: colors.body, backgroundColor: colors.surfaceSoft, fontSize: 9, fontWeight: '900', textAlign: 'center' },
+  filterCountSelected: { color: colors.forest, backgroundColor: colors.white },
+  resultCount: { marginHorizontal: 20, marginTop: 8, color: colors.muted, fontSize: 10, fontWeight: '700' },
   list: { paddingHorizontal: 18, paddingBottom: 28, gap: 12 },
   emptyList: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingBottom: 28 },
   card: { padding: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
