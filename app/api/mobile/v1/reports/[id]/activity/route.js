@@ -4,6 +4,7 @@ import CaseActivity from '@/models/CaseActivity';
 import RescueReport from '@/models/RescueReport';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
+import { canReadMobileReport, isOpenMobileReport } from '@/lib/mobile-case-view';
 import { evidenceImagesForAssets } from '@/lib/mobile-evidence';
 
 export const dynamic = 'force-dynamic';
@@ -57,28 +58,18 @@ export async function GET(request, { params }) {
     const staff = auth.user.role === 'admin' || auth.user.role === 'editor';
     const fullStaff = auth.user.role === 'admin' ||
       (auth.user.role === 'editor' && (auth.user.mobileCapabilities || []).includes('cases:dispatch'));
-    const scope = { _id: id };
-    if (!staff) {
-      scope.$or = [
-        { assignedVolunteerId: auth.user._id },
-        { submittedByUserId: auth.user._id },
-      ];
-    }
-    const report = await RescueReport.findOne(scope).select('_id assignment assignedVolunteerId submittedByUserId').lean();
-    if (!report) return mobileError('not_found', 'Report not found.', 404);
+    const report = await RescueReport.findById(id).select('_id status submittedByUserId').lean();
+    if (!report || !canReadMobileReport(report, auth.user)) return mobileError('not_found', 'Report not found.', 404);
 
     const filters = [{ reportId: report._id }];
     if (!staff) {
-      const userId = auth.user._id.toString();
-      const acceptedAssignee = report.assignment?.status === 'accepted' &&
-        String(report.assignment.volunteerUserId) === userId;
-      if (acceptedAssignee) {
-        filters.push({ audience: 'case_team', assignmentId: report.assignment.id });
-      } else {
-        filters.push({ type: { $in: ['report_created', 'resolved', 'dismissed', 'duplicate_linked'] } });
-      }
+      filters.push({ type: { $in: isOpenMobileReport(report)
+        ? ['report_created', 'review_started', 'note_added', 'milestone_added', 'resolved', 'dismissed', 'duplicate_marked', 'duplicate_linked']
+        : ['report_created', 'review_started', 'resolved', 'dismissed', 'duplicate_marked', 'duplicate_linked'] } });
     } else if (!fullStaff) {
-      filters.push({ type: { $in: ['report_created', 'review_started', 'assigned', 'reassigned', 'offer_accepted', 'offer_declined', 'resolved', 'dismissed', 'duplicate_marked', 'duplicate_linked'] } });
+      filters.push({ type: { $in: ['report_created', 'review_started', 'resolved', 'dismissed', 'duplicate_marked', 'duplicate_linked'] } });
+    } else {
+      filters.push({ type: { $nin: ['assigned', 'reassigned', 'offer_accepted', 'offer_declined'] } });
     }
     if (searchParams.has('cursor')) {
       const cursor = decodeCursor(searchParams.get('cursor'));
@@ -100,8 +91,7 @@ export async function GET(request, { params }) {
     return mobileJson({
       success: true,
       data: await Promise.all(page.map(async (activity) => {
-        const canReadPrivate = fullStaff || (!staff && report.assignment?.status === 'accepted' &&
-          String(report.assignment.volunteerUserId) === auth.user._id.toString());
+        const canReadPrivate = fullStaff || (!staff && isOpenMobileReport(report));
         const item = toVisibleActivity(activity, canReadPrivate, fullStaff);
         if (canReadPrivate && item.assetIds?.length) item.evidenceImages = await evidenceImagesForAssets(item.assetIds);
         return item;

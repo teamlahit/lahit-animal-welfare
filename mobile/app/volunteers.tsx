@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import BottomNav from '../components/BottomNav';
 import BrandLockup from '../components/BrandLockup';
 import { colors } from '../components/theme';
 import { useSession } from '../lib/session';
@@ -200,6 +201,7 @@ export default function VolunteersScreen() {
           ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>{statusFilter === 'all' ? 'No applications found' : `No ${statusFilter} applications`}</Text><Text style={styles.emptyText}>{statusFilter === 'all' ? 'New volunteer applications will appear here.' : 'Choose another filter to see more applications.'}</Text></View>}
         />
       )}
+      <BottomNav active="volunteers" />
     </SafeAreaView>
   );
 }

@@ -36,15 +36,27 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 let webRefreshToken: string | null = null;
 
 function getRefreshToken() {
-  return Platform.OS === 'web'
-    ? Promise.resolve(webRefreshToken)
-    : SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+  if (Platform.OS === 'web') {
+    try {
+      if (typeof window !== 'undefined') {
+        webRefreshToken = window.sessionStorage.getItem(REFRESH_TOKEN_KEY) || webRefreshToken;
+      }
+    } catch {
+      // Keep the in-memory session usable when browser storage is unavailable.
+    }
+    return Promise.resolve(webRefreshToken);
+  }
+  return SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
 }
 
 function saveRefreshToken(token: string) {
   if (Platform.OS === 'web') {
-    // Keep browser preview credentials in memory; native clients use secure storage.
     webRefreshToken = token;
+    try {
+      if (typeof window !== 'undefined') window.sessionStorage.setItem(REFRESH_TOKEN_KEY, token);
+    } catch {
+      // Keep the in-memory session usable when browser storage is unavailable.
+    }
     return Promise.resolve();
   }
   return SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token);
@@ -53,6 +65,11 @@ function saveRefreshToken(token: string) {
 function deleteRefreshToken() {
   if (Platform.OS === 'web') {
     webRefreshToken = null;
+    try {
+      if (typeof window !== 'undefined') window.sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+    } catch {
+      // The in-memory token is still cleared when browser storage is unavailable.
+    }
     return Promise.resolve();
   }
   return SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);

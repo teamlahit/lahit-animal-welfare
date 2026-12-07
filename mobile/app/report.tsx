@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import BottomNav from '../components/BottomNav';
 import BrandLockup from '../components/BrandLockup';
 import { colors } from '../components/theme';
 import { useSession } from '../lib/session';
@@ -284,6 +285,7 @@ export default function ReportRescueScreen() {
           <Text style={styles.footer}>LAHIT Animal Welfare Group</Text>
         </ScrollView>
       </KeyboardAvoidingView>
+      <BottomNav active="report" />
     </SafeAreaView>
   );
 }

@@ -4,7 +4,6 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import BottomNav from '../../components/BottomNav';
 import BrandLockup from '../../components/BrandLockup';
 import StatusBadge, { statusLabel } from '../../components/StatusBadge';
 import { colors } from '../../components/theme';
@@ -27,21 +27,17 @@ type Report = {
 };
 
 type ReportListResponse = { success: boolean; data: Report[]; page: { nextCursor: string | null } };
-type StatusFilter = 'all' | 'new' | 'reviewing' | 'dispatched' | 'resolved' | 'dismissed' | 'duplicate';
-type VolunteerCaseView = 'assigned' | 'submitted';
+type StatusFilter = 'all' | 'open' | 'closed';
+type VolunteerCaseView = 'open' | 'submitted';
 
 const filters: Array<{ key: StatusFilter; label: string }> = [
+  { key: 'open', label: 'Open cases' },
+  { key: 'closed', label: 'Closed cases' },
   { key: 'all', label: 'All cases' },
-  { key: 'new', label: 'New' },
-  { key: 'reviewing', label: 'Reviewing' },
-  { key: 'dispatched', label: 'Dispatched' },
-  { key: 'resolved', label: 'Resolved' },
-  { key: 'dismissed', label: 'Dismissed' },
-  { key: 'duplicate', label: 'Duplicate' },
 ];
 
 function roleTitle(user: MobileUser | null, view: VolunteerCaseView) {
-  return user?.role === 'volunteer' ? (view === 'submitted' ? 'My reports' : 'My assigned cases') : 'Rescue inbox';
+  return user?.role === 'volunteer' ? (view === 'submitted' ? 'My reports' : 'Open cases') : 'Rescue inbox';
 }
 
 function firstName(name?: string, email?: string) {
@@ -60,15 +56,15 @@ export default function CasesScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
   const router = useRouter();
-  const { apiFetch, logout, status, user } = useSession();
+  const { apiFetch, status, user } = useSession();
   const [reports, setReports] = useState<Report[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [volunteerView, setVolunteerView] = useState<VolunteerCaseView>('assigned');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
+  const [volunteerView, setVolunteerView] = useState<VolunteerCaseView>('open');
+  const [filterOpen, setFilterOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const requestSequence = useRef(0);
 
@@ -104,14 +100,6 @@ export default function CasesScreen() {
     if (status === 'signedIn') void loadReports();
     if (status === 'signedOut') router.replace('/login');
   }, [loadReports, router, status]);
-
-  async function signOut() {
-    if (signingOut) return;
-    setSigningOut(true);
-    await logout();
-    router.replace('/login');
-    setSigningOut(false);
-  }
 
   function openReport(report: Report) {
     router.push({ pathname: '/cases/[id]', params: { id: report.id } });
@@ -151,23 +139,14 @@ export default function CasesScreen() {
   }
 
   const greeting = user?.role === 'volunteer'
-    ? volunteerView === 'submitted' ? 'Reports you submitted to the LAHIT team.' : 'Rescue cases currently assigned to you.'
-    : `Welcome, ${firstName(user?.name, user?.email)}. Review the latest rescue reports.`;
+    ? volunteerView === 'submitted' ? 'Reports you’ve sent to the LAHIT team.' : 'Choose an open rescue and help where you can.'
+    : `Welcome, ${firstName(user?.name, user?.email)}. Review open rescue reports.`;
 
   return (
     <SafeAreaView style={styles.page}>
       <View style={styles.topBar}>
         <View style={[styles.topBarContent, isWide && styles.topBarContentWide]}>
           <BrandLockup compact />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Sign out"
-            disabled={signingOut}
-            onPress={() => void signOut()}
-            style={({ pressed }) => [styles.signOutButton, pressed && styles.signOutPressed, signingOut && styles.signOutDisabled]}
-          >
-            {signingOut ? <ActivityIndicator size="small" color={colors.forest} /> : <Text style={styles.signOutText}>Sign out</Text>}
-          </Pressable>
         </View>
       </View>
 
@@ -187,44 +166,54 @@ export default function CasesScreen() {
               <Text style={[styles.reportCtaText, isWide && styles.reportCtaTextWide]}>Report a rescue</Text>
             </Pressable>
           ) : null}
-          {user?.role === 'admin' || user?.capabilities.includes('volunteers:manage') ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push('/volunteers')} style={({ pressed }) => [styles.volunteerCta, isWide && styles.volunteerCtaWide, pressed && styles.volunteerCtaPressed]}>
-              <Text style={[styles.volunteerCtaText, isWide && styles.volunteerCtaTextWide]}>Volunteers</Text>
-              <Text style={[styles.volunteerCtaArrow, isWide && styles.volunteerCtaTextWide]}>›</Text>
-            </Pressable>
-          ) : null}
         </View>
       </View>
 
-      <View style={styles.filterSection}>
+      <View style={[styles.filterSection, isWide && styles.filterSectionWide]}>
         {user?.role === 'volunteer' ? (
-          <View style={styles.viewToggle}>
-            {(['assigned', 'submitted'] as VolunteerCaseView[]).map((view) => {
+          <View style={[styles.viewToggle, isWide && styles.viewToggleWide]}>
+            {(['open', 'submitted'] as VolunteerCaseView[]).map((view) => {
               const selected = volunteerView === view;
               return (
                 <Pressable key={view} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setVolunteerView(view)} style={[styles.viewOption, selected && styles.viewOptionSelected]}>
-                  <Text style={[styles.viewOptionText, selected && styles.viewOptionTextSelected]}>{view === 'assigned' ? 'Assigned to me' : 'My reports'}</Text>
+                  <Text style={[styles.viewOptionText, selected && styles.viewOptionTextSelected]}>{view === 'open' ? 'Open cases' : 'My reports'}</Text>
                 </Pressable>
               );
             })}
           </View>
         ) : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.filterRow, isWide && styles.filterRowWide]}>
-          {filters.map((filter) => {
-            const selected = filter.key === statusFilter;
-            return (
-              <Pressable
-                key={filter.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => setStatusFilter(filter.key)}
-                style={[styles.filterChip, selected && styles.filterChipSelected]}
-              >
-                <Text style={[styles.filterText, selected && styles.filterTextSelected]}>{filter.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <View style={[styles.statusFilterWrap, isWide && styles.statusFilterWrapWide]}>
+          <Text style={styles.statusFilterLabel}>FILTER CASES</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Filter cases: ${filters.find((filter) => filter.key === statusFilter)?.label || 'All cases'}`}
+            accessibilityState={{ expanded: filterOpen }}
+            onPress={() => setFilterOpen((open) => !open)}
+            style={({ pressed }) => [styles.statusSelect, pressed && styles.statusSelectPressed]}
+          >
+            <Text style={styles.statusSelectText}>{filters.find((filter) => filter.key === statusFilter)?.label || 'All cases'}</Text>
+            <Text style={styles.statusSelectArrow}>{filterOpen ? '⌃' : '⌄'}</Text>
+          </Pressable>
+          {filterOpen ? (
+            <View style={styles.filterMenu}>
+              {filters.map((filter) => {
+                const selected = filter.key === statusFilter;
+                return (
+                  <Pressable
+                    key={filter.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => { setStatusFilter(filter.key); setFilterOpen(false); }}
+                    style={[styles.filterMenuItem, selected && styles.filterMenuItemSelected]}
+                  >
+                    <Text style={[styles.filterMenuText, selected && styles.filterMenuTextSelected]}>{filter.label}</Text>
+                    {selected ? <Text style={styles.filterMenuCheck}>✓</Text> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </View>
       </View>
 
       {loading ? (
@@ -274,7 +263,7 @@ export default function CasesScreen() {
               </Text>
               <Text style={styles.emptyBody}>
                 {statusFilter === 'all'
-                  ? user?.role === 'volunteer' ? volunteerView === 'submitted' ? 'Reports you submit to LAHIT will appear here.' : 'New cases assigned to you will appear here.' : 'New rescue reports will appear here.'
+                  ? user?.role === 'volunteer' ? volunteerView === 'submitted' ? 'Reports you submit to LAHIT will appear here.' : 'There are no open rescue cases right now.' : 'New rescue reports will appear here.'
                   : 'Try another status filter to see more cases.'}
               </Text>
               {statusFilter !== 'all' ? (
@@ -286,6 +275,8 @@ export default function CasesScreen() {
           )}
         />
       )}
+
+      <BottomNav active="cases" />
     </SafeAreaView>
   );
 }
@@ -295,10 +286,6 @@ const styles = StyleSheet.create({
   topBar: { minHeight: 66, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
   topBarContent: { width: '100%', minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
   topBarContentWide: { maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 38 },
-  signOutButton: { minWidth: 78, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surface },
-  signOutPressed: { backgroundColor: colors.surfaceSoft },
-  signOutDisabled: { opacity: 0.65 },
-  signOutText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   heading: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12 },
   headingWide: { width: '100%', maxWidth: 1240, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 24, marginTop: 26, marginBottom: 20, paddingHorizontal: 30, paddingTop: 27, paddingBottom: 27, borderRadius: 24, backgroundColor: colors.forestDeep },
   headingCopy: { flex: 1, minWidth: 0 },
@@ -321,24 +308,27 @@ const styles = StyleSheet.create({
   reportCtaPlusWide: { color: colors.forest },
   reportCtaText: { color: colors.white, fontSize: 12, fontWeight: '900' },
   reportCtaTextWide: { color: colors.forest },
-  volunteerCta: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surface },
-  volunteerCtaWide: { minHeight: 48, paddingHorizontal: 16, borderColor: '#5b7a66', backgroundColor: '#234e39' },
-  volunteerCtaPressed: { backgroundColor: colors.surfaceSoft },
-  volunteerCtaText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
-  volunteerCtaTextWide: { color: colors.white },
-  volunteerCtaArrow: { marginLeft: 10, color: colors.forest, fontSize: 20, lineHeight: 22 },
   filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingBottom: 12 },
+  filterSectionWide: { flexDirection: 'row', alignItems: 'flex-end', gap: 16, paddingHorizontal: 38 },
   viewToggle: { flexDirection: 'row', alignSelf: 'flex-start', marginHorizontal: 20, marginBottom: 15, padding: 4, borderRadius: 14, backgroundColor: colors.surfaceSoft },
+  viewToggleWide: { marginHorizontal: 0, marginBottom: 0 },
   viewOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10 },
   viewOptionSelected: { backgroundColor: colors.surface },
   viewOptionText: { color: colors.muted, fontSize: 11, fontWeight: '800' },
   viewOptionTextSelected: { color: colors.forest },
-  filterRow: { gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
-  filterRowWide: { paddingHorizontal: 38 },
-  filterChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
-  filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
-  filterText: { color: colors.body, fontSize: 11, fontWeight: '700' },
-  filterTextSelected: { color: colors.white },
+  statusFilterWrap: { marginHorizontal: 20 },
+  statusFilterWrapWide: { width: 270, marginHorizontal: 0 },
+  statusFilterLabel: { marginBottom: 6, color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  statusSelect: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surface },
+  statusSelectPressed: { backgroundColor: colors.surfaceSoft },
+  statusSelectText: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  statusSelectArrow: { color: colors.forest, fontSize: 20, lineHeight: 22 },
+  filterMenu: { marginTop: 7, padding: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  filterMenuItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 11 },
+  filterMenuItemSelected: { backgroundColor: colors.surfaceSoft },
+  filterMenuText: { color: colors.body, fontSize: 12, fontWeight: '700' },
+  filterMenuTextSelected: { color: colors.forest, fontWeight: '900' },
+  filterMenuCheck: { color: colors.forest, fontSize: 15, fontWeight: '900' },
   listContent: { paddingHorizontal: 18, paddingTop: 7, paddingBottom: 26 },
   listContentWide: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 38, paddingTop: 8, paddingBottom: 36 },
   columnWrapper: { gap: 14 },

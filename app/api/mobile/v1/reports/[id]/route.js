@@ -17,15 +17,8 @@ export async function GET(request, { params }) {
     if (!mongoose.isValidObjectId(id)) return mobileError('not_found', 'Report not found.', 404);
 
     await connectDB();
-    const query = { _id: id };
-    if (auth.user.role === 'volunteer') {
-      query.$or = [
-        { assignedVolunteerId: auth.user._id },
-        { submittedByUserId: auth.user._id },
-      ];
-    }
-    const report = await RescueReport.findOne(query)
-      .select('_id source submittedByUserId animalType status location locationCoordinates description revision assignment assignedVolunteerId duplicateOf evidenceAssetIds createdAt updatedAt reporterName reporterEmail phone')
+    const report = await RescueReport.findById(id)
+      .select('_id source submittedByUserId animalType status location locationCoordinates description revision duplicateOf evidenceAssetIds createdAt updatedAt reporterName reporterEmail phone')
       .lean();
     if (!report || !canReadMobileReport(report, auth.user)) return mobileError('not_found', 'Report not found.', 404);
     const data = toMobileReport(report, { ...auth.user.toObject(), surface: 'mobile' });

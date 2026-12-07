@@ -7,7 +7,7 @@ export type EvidencePhoto = {
 
 type UploadTarget =
   | { purpose: 'report_evidence'; draftId: string }
-  | { purpose: 'case_update'; reportId: string; assignmentId: string };
+  | { purpose: 'case_update'; reportId: string };
 
 type UploadSignature = {
   success: boolean;

@@ -5,6 +5,7 @@ import RescueReport from '@/models/RescueReport';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { EvidenceError, createEvidenceUploadFields, mobileEvidenceConfig } from '@/lib/mobile-evidence';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
+import { canReadMobileReport, isOpenMobileReport } from '@/lib/mobile-case-view';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -54,20 +55,12 @@ export async function POST(request) {
       }
       await connectDB();
       const report = await RescueReport.findById(body.reportId)
-        .select('_id status assignment assignedVolunteerId')
+        .select('_id status submittedByUserId')
         .lean();
-      if (!report || !['new', 'reviewing', 'dispatched'].includes(report.status)) {
+      if (!report || !isOpenMobileReport(report) || !canReadMobileReport(report, user)) {
         return mobileError('not_found', 'This active case is not available for an update.', 404);
       }
-      if (user.role === 'volunteer' && (
-        report.assignment?.status !== 'accepted' ||
-        String(report.assignment.volunteerUserId) !== user._id.toString() ||
-        report.assignment.id !== body.assignmentId
-      )) {
-        return mobileError('forbidden', 'Only the volunteer who accepted this assignment can add photos.', 403);
-      }
       reservation.reportId = report._id;
-      reservation.assignmentId = report.assignment?.id || null;
     }
 
     await connectDB();

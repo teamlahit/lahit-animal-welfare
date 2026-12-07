@@ -1,3 +1,4 @@
+/* eslint-disable jsx-a11y/alt-text */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -15,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import BottomNav from '../../components/BottomNav';
 import BrandLockup from '../../components/BrandLockup';
 import StatusBadge from '../../components/StatusBadge';
 import { colors } from '../../components/theme';
@@ -30,8 +32,6 @@ type ReportDetail = {
   revision: number;
   allowedActions: string[];
   locationCoordinates?: { type: 'Point'; coordinates: [number, number] };
-  assignment?: { id: string; volunteerUserId: string; status: string; offeredAt: string; respondedAt?: string | null } | null;
-  assignedVolunteerId?: string | null;
   duplicateOf?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -40,8 +40,6 @@ type ReportDetail = {
 };
 
 type CaseActivity = { id: string; type: string; actorName: string; note?: string; reason?: string; milestone?: string; evidenceImages?: { id: string; url: string; expiresIn: number }[]; createdAt: string };
-type VolunteerOption = { userId: string; name: string; email: string };
-
 function createUuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
     const random = Math.floor(Math.random() * 16);
@@ -67,19 +65,11 @@ export default function CaseDetailScreen() {
   const { apiFetch, status, user } = useSession();
   const [report, setReport] = useState<ReportDetail | null>(null);
   const [activity, setActivity] = useState<CaseActivity[]>([]);
-  const [volunteers, setVolunteers] = useState<VolunteerOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [contactError, setContactError] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
-  const [showAssignees, setShowAssignees] = useState(false);
-  const [showDismissForm, setShowDismissForm] = useState(false);
-  const [showDuplicateForm, setShowDuplicateForm] = useState(false);
-  const [canonicalReportId, setCanonicalReportId] = useState('');
-  const [canonicalOptions, setCanonicalOptions] = useState<ReportDetail[]>([]);
-  const [duplicateReason, setDuplicateReason] = useState('');
-  const [dismissReason, setDismissReason] = useState('');
   const [note, setNote] = useState('');
   const [milestone, setMilestone] = useState('');
   const [updatePhoto, setUpdatePhoto] = useState<EvidencePhoto | null>(null);
@@ -135,17 +125,10 @@ export default function CaseDetailScreen() {
         body: JSON.stringify({
           action,
           expectedRevision: report.revision ?? 0,
-          ...(action === 'accept' || action === 'decline' ? { assignmentId: report.assignment?.id } : {}),
           ...extra,
         }),
       });
       setReport(response.data);
-      setShowAssignees(false);
-      setShowDismissForm(false);
-      setShowDuplicateForm(false);
-      setCanonicalReportId('');
-      setDuplicateReason('');
-      setDismissReason('');
       await loadActivity();
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'Could not update this case.');
@@ -156,32 +139,10 @@ export default function CaseDetailScreen() {
     }
   }
 
-  async function loadEligibleVolunteers() {
-    setActionError('');
-    try {
-      const response = await apiFetch<{ success: boolean; data: VolunteerOption[] }>('volunteers?view=eligible');
-      setVolunteers(response.data || []);
-      setShowAssignees(true);
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'Could not load approved volunteers.');
-    }
-  }
-
-  async function loadCanonicalCases() {
-    setActionError('');
-    try {
-      const response = await apiFetch<{ success: boolean; data: ReportDetail[] }>('reports?limit=100');
-      setCanonicalOptions((response.data || []).filter((candidate) => candidate.id !== report?.id && candidate.status !== 'duplicate'));
-      setShowDuplicateForm(true);
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'Could not load other rescue cases.');
-    }
-  }
-
   function confirmAction(action: string, title: string, message: string) {
     Alert.alert(title, message, [
       { text: 'Cancel', style: 'cancel' },
-      { text: title, style: action === 'dismiss' ? 'destructive' : 'default', onPress: () => void performAction(action) },
+      { text: title, style: action === 'dismiss' || action === 'close' ? 'destructive' : 'default', onPress: () => void performAction(action) },
     ]);
   }
 
@@ -226,13 +187,9 @@ export default function CaseDetailScreen() {
     try {
       let assetId = uploadedUpdateAssetId;
       if (updatePhoto && !assetId) {
-        if (!report.assignment?.id && user?.role === 'volunteer') {
-          throw new Error('This assignment is no longer active. Refresh the case before posting a photo.');
-        }
         assetId = await uploadEvidence(apiFetch, updatePhoto, {
           purpose: 'case_update',
           reportId: report.id,
-          assignmentId: report.assignment?.id || '',
         });
         setUploadedUpdateAssetId(assetId);
       }
@@ -277,7 +234,7 @@ export default function CaseDetailScreen() {
   async function openDirections() {
     if (!report?.locationCoordinates) return;
     const [longitude, latitude] = report.locationCoordinates.coordinates;
-    await openContact(`geo:${latitude},${longitude}?q=${latitude},${longitude}`);
+    await openContact(`https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`);
   }
 
   return (
@@ -319,7 +276,7 @@ export default function CaseDetailScreen() {
             </View>
             <Text style={styles.heroTitle}>{report.animalType || 'Animal'} rescue</Text>
             <Text style={styles.caseReference}>CASE · {report.id.slice(-6).toUpperCase()}</Text>
-            {report.duplicateOf ? <Text style={styles.assignmentSummary}>Linked to original case {report.duplicateOf.slice(-6).toUpperCase()}</Text> : null}
+            {report.duplicateOf ? <Text style={styles.duplicateSummary}>Linked to original case {report.duplicateOf.slice(-6).toUpperCase()}</Text> : null}
             <View style={styles.locationPanel}>
               <Text style={styles.locationEyebrow}>REPORTED LOCATION</Text>
               <Text style={styles.locationValue}>{report.location || 'Location not provided'}</Text>
@@ -329,110 +286,24 @@ export default function CaseDetailScreen() {
                 </Pressable>
               ) : null}
             </View>
-            {report.assignment ? (
-              <Text style={styles.assignmentSummary}>
-                {report.assignment.status === 'offered' ? 'Volunteer response pending' : `Assignment ${report.assignment.status}`}
-              </Text>
-            ) : null}
           </View>
-          {report.allowedActions?.length ? (
+          {report.allowedActions?.includes('close') ? (
             <View style={styles.infoCard}>
-              <Text style={styles.sectionEyebrow}>NEXT STEP</Text>
-              <Text style={styles.sectionTitle}>{user?.role === 'volunteer' ? 'Respond to this case' : 'Manage this case'}</Text>
+              <Text style={styles.sectionEyebrow}>STAFF ACTION</Text>
+              <Text style={styles.sectionTitle}>Close this case</Text>
+              <Text style={styles.formHint}>This removes the case from the open list. Volunteers will no longer see the reporter’s contact details.</Text>
               {actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
               <View style={styles.actionButtons}>
-                {report.allowedActions.includes('accept') ? (
-                  <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('accept', 'Accept this case?', 'This case will move into your active assignments.')} style={[styles.primaryButton, actionBusy && styles.buttonDisabled]}>
-                    <Text style={styles.primaryButtonText}>{actionBusy ? 'Saving…' : 'Accept case'}</Text>
-                  </Pressable>
-                ) : null}
-                {report.allowedActions.includes('decline') ? (
-                  <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('decline', 'Decline this case?', 'It will return to the admin inbox for reassignment.')} style={[styles.secondaryButton, styles.inlineActionButton, actionBusy && styles.buttonDisabled]}>
-                    <Text style={styles.secondaryButtonText}>Decline</Text>
-                  </Pressable>
-                ) : null}
-                {report.allowedActions.includes('start_review') ? (
-                  <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => void performAction('start_review')} style={[styles.primaryButton, actionBusy && styles.buttonDisabled]}>
-                    <Text style={styles.primaryButtonText}>Start review</Text>
-                  </Pressable>
-                ) : null}
-                {report.allowedActions.includes('assign') || report.allowedActions.includes('reassign') ? (
-                  <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => void loadEligibleVolunteers()} style={[styles.secondaryButton, actionBusy && styles.buttonDisabled]}>
-                    <Text style={styles.secondaryButtonText}>{report.allowedActions.includes('reassign') ? 'Reassign volunteer' : 'Assign volunteer'}</Text>
-                  </Pressable>
-                ) : null}
-                {report.allowedActions.includes('resolve') ? (
-                  <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('resolve', 'Resolve this case?', 'The case will be closed and removed from active work.')} style={[styles.primaryButton, actionBusy && styles.buttonDisabled]}>
-                    <Text style={styles.primaryButtonText}>Mark resolved</Text>
-                  </Pressable>
-                ) : null}
-                {report.allowedActions.includes('dismiss') ? (
-                  <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => setShowDismissForm((visible) => !visible)} style={[styles.secondaryButton, actionBusy && styles.buttonDisabled]}>
-                    <Text style={styles.secondaryButtonText}>{showDismissForm ? 'Cancel dismissal' : 'Dismiss case'}</Text>
-                  </Pressable>
-                ) : null}
-                {report.allowedActions.includes('link_duplicate') ? (
-                  <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => showDuplicateForm ? setShowDuplicateForm(false) : void loadCanonicalCases()} style={[styles.secondaryButton, actionBusy && styles.buttonDisabled]}>
-                    <Text style={styles.secondaryButtonText}>{showDuplicateForm ? 'Cancel duplicate link' : 'Link duplicate report'}</Text>
-                  </Pressable>
-                ) : null}
+                <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('close', 'Close this case?', 'Volunteers will no longer see this case as open or have access to the reporter’s contact details.')} style={[styles.primaryButton, actionBusy && styles.buttonDisabled]}>
+                  <Text style={styles.primaryButtonText}>{actionBusy ? 'Closing…' : 'Close case'}</Text>
+                </Pressable>
               </View>
-
-              {showAssignees ? (
-                <View style={styles.assigneeList}>
-                  <Text style={styles.formLabel}>Choose an approved volunteer</Text>
-                  {volunteers.length ? volunteers.map((volunteer) => (
-                    <Pressable
-                      key={volunteer.userId}
-                      accessibilityRole="button"
-                      disabled={actionBusy || volunteer.userId === report.assignment?.volunteerUserId}
-                      onPress={() => void performAction(report.allowedActions.includes('reassign') ? 'reassign' : 'assign', { volunteerUserId: volunteer.userId })}
-                      style={({ pressed }) => [styles.volunteerOption, pressed && styles.volunteerOptionPressed]}
-                    >
-                      <Text style={styles.volunteerName}>{volunteer.name}</Text>
-                      <Text style={styles.volunteerEmail}>{volunteer.email}</Text>
-                    </Pressable>
-                  )) : <Text style={styles.formHint}>No active approved volunteers are available.</Text>}
-                </View>
-              ) : null}
-
-              {showDismissForm ? (
-                <View style={styles.formBlock}>
-                  <Text style={styles.formLabel}>Why is this case being dismissed?</Text>
-                  <TextInput value={dismissReason} onChangeText={setDismissReason} multiline maxLength={1000} placeholder="Add a short reason" placeholderTextColor={colors.muted} style={styles.textInput} />
-                  <Pressable accessibilityRole="button" disabled={actionBusy || dismissReason.trim().length < 3} onPress={() => void performAction('dismiss', { reason: dismissReason.trim() })} style={[styles.primaryButton, (actionBusy || dismissReason.trim().length < 3) && styles.buttonDisabled]}>
-                    <Text style={styles.primaryButtonText}>{actionBusy ? 'Saving…' : 'Confirm dismissal'}</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-
-              {showDuplicateForm ? (
-                <View style={styles.formBlock}>
-                  <Text style={styles.formLabel}>Choose the original case</Text>
-                  {canonicalOptions.length ? canonicalOptions.map((candidate) => (
-                    <Pressable
-                      key={candidate.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: canonicalReportId === candidate.id }}
-                      onPress={() => setCanonicalReportId(candidate.id)}
-                      style={[styles.duplicateOption, canonicalReportId === candidate.id && styles.duplicateOptionSelected]}
-                    >
-                      <Text style={styles.volunteerName}>{candidate.animalType} rescue · {candidate.location}</Text>
-                      <Text style={styles.volunteerEmail}>Case {candidate.id.slice(-6).toUpperCase()} · {candidate.status}</Text>
-                    </Pressable>
-                  )) : <Text style={styles.formHint}>There are no other eligible cases to link to.</Text>}
-                  <Text style={styles.formLabel}>Why are these the same incident?</Text>
-                  <TextInput value={duplicateReason} onChangeText={setDuplicateReason} multiline maxLength={1000} placeholder="Same animal and location, reported twice…" placeholderTextColor={colors.muted} style={styles.textInput} />
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={actionBusy || !canonicalReportId || duplicateReason.trim().length < 3}
-                    onPress={() => void performAction('link_duplicate', { canonicalReportId, reason: duplicateReason.trim() })}
-                    style={[styles.primaryButton, (actionBusy || !canonicalReportId || duplicateReason.trim().length < 3) && styles.buttonDisabled]}
-                  >
-                    <Text style={styles.primaryButtonText}>{actionBusy ? 'Linking report…' : 'Confirm duplicate link'}</Text>
-                  </Pressable>
-                </View>
-              ) : null}
+            </View>
+          ) : null}
+          {user?.role === 'volunteer' && ['resolved', 'dismissed', 'duplicate'].includes(report.status) && !report.reporter ? (
+            <View style={styles.closedNotice}>
+              <Text style={styles.closedNoticeTitle}>This case is closed</Text>
+              <Text style={styles.closedNoticeBody}>Reporter contact details are hidden after closure.</Text>
             </View>
           ) : null}
 
@@ -568,6 +439,7 @@ export default function CaseDetailScreen() {
           <Text style={styles.footer}>LAHIT Animal Welfare Group</Text>
         </ScrollView>
       ) : null}
+      <BottomNav active="cases" />
     </SafeAreaView>
   );
 }
@@ -593,7 +465,10 @@ const styles = StyleSheet.create({
   locationValue: { marginTop: 5, color: colors.white, fontSize: 13, lineHeight: 19, fontWeight: '700' },
   directionsButton: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 5 },
   directionsText: { color: '#e9cbb9', fontSize: 11, fontWeight: '900' },
-  assignmentSummary: { marginTop: 12, color: '#d8e5da', fontSize: 11, fontWeight: '700' },
+  duplicateSummary: { marginTop: 12, color: '#d8e5da', fontSize: 11, fontWeight: '700' },
+  closedNotice: { padding: 15, borderRadius: 16, backgroundColor: '#edf1ec' },
+  closedNoticeTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
+  closedNoticeBody: { marginTop: 4, color: colors.body, fontSize: 11, lineHeight: 16 },
   infoCard: { padding: 21, borderWidth: 1, borderColor: colors.border, borderRadius: 22, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   sectionEyebrow: { color: colors.terracotta, fontSize: 8, fontWeight: '900', letterSpacing: 1.3 },
   sectionTitle: { marginTop: 4, color: colors.ink, fontSize: 17, fontWeight: '900' },

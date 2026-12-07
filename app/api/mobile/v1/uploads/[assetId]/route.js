@@ -4,6 +4,7 @@ import RescueReport from '@/models/RescueReport';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { EvidenceError, privateEvidenceUrl } from '@/lib/mobile-evidence';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
+import { canReadMobileReport, isOpenMobileReport } from '@/lib/mobile-case-view';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -28,22 +29,25 @@ export async function GET(request, { params }) {
     }
     await connectDB();
     const asset = await MobileEvidenceUpload.findOne({ assetId, status: 'attached' })
-      .select('assetId ownerUserId purpose reportId assignmentId publicId format')
+      .select('assetId ownerUserId purpose reportId publicId format')
       .lean();
     if (!asset || !asset.reportId) return mobileError('not_found', 'Photo not found.', 404);
     const report = await RescueReport.findById(asset.reportId)
-      .select('submittedByUserId assignment')
+      .select('submittedByUserId status')
       .lean();
     if (!report) return mobileError('not_found', 'Photo not found.', 404);
 
     const user = auth.user;
     const staff = canReadStaffEvidence(user);
+    const canReadCase = canReadMobileReport(report, user);
     const submitter = user.role === 'volunteer' && asset.purpose === 'report_evidence' &&
       String(report.submittedByUserId) === user._id.toString();
-    const acceptedAssignee = user.role === 'volunteer' && report.assignment?.status === 'accepted' &&
-      String(report.assignment.volunteerUserId) === user._id.toString() &&
-      (asset.purpose === 'report_evidence' || asset.assignmentId === report.assignment.id);
-    if (!staff && !submitter && !acceptedAssignee) return mobileError('not_found', 'Photo not found.', 404);
+    const openCaseVolunteer = user.role === 'volunteer' && isOpenMobileReport(report) && canReadCase;
+    const updateOwner = user.role === 'volunteer' && asset.purpose === 'case_update' &&
+      String(asset.ownerUserId) === user._id.toString();
+    if (!staff && !submitter && !openCaseVolunteer && !(canReadCase && updateOwner)) {
+      return mobileError('not_found', 'Photo not found.', 404);
+    }
 
     return mobileJson({
       success: true,

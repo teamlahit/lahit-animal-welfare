@@ -128,7 +128,6 @@ paths:
                   properties:
                     purpose: { type: string, const: case_update }
                     reportId: { type: string }
-                    assignmentId: { type: string }
       responses:
         '200':
           description: A signed upload reservation, valid for the staging evidence namespace
@@ -148,7 +147,7 @@ paths:
                       fields: { type: object, additionalProperties: { type: string } }
                       maxBytes: { type: integer, const: 8388608 }
         '401': { description: Missing or expired access token }
-        '403': { description: Role or assignment does not permit this upload }
+        '403': { description: Role does not permit this upload }
         '429': { description: Upload reservation rate limit reached }
         '503': { description: Staging evidence uploads are disabled or unconfigured }
   /uploads/complete:
@@ -201,11 +200,11 @@ paths:
                       url: { type: string, format: uri }
                       expiresIn: { type: integer, const: 600 }
         '401': { description: Missing or expired access token }
-        '404': { description: Evidence is outside the user's case or assignment scope }
+        '404': { description: Evidence is outside the user's case access scope }
   /reports:
     get:
       operationId: listMobileReports
-      summary: List the staff inbox or the volunteer's assigned reports
+      summary: List the staff inbox, shared open cases, or reports submitted by the volunteer
       security: [{ bearerAuth: [] }]
       parameters:
         - in: query
@@ -216,12 +215,12 @@ paths:
           schema: { type: string }
         - in: query
           name: status
-          description: Comma-separated report statuses.
-          schema: { type: string }
+          description: Filter by open, closed, all, or a legacy status value.
+          schema: { type: string, enum: [open, closed, all, new, reviewing, dispatched, resolved, dismissed, duplicate] }
         - in: query
           name: view
-          description: Volunteer-only view; assigned is the default.
-          schema: { type: string, enum: [assigned, submitted], default: assigned }
+          description: Volunteer-only view; open is the default. No cases are assigned to individual volunteers.
+          schema: { type: string, enum: [open, submitted], default: open }
       responses:
         '200':
           description: Role-scoped report page
@@ -349,8 +348,8 @@ paths:
   /reports/{id}/actions:
     post:
       operationId: applyMobileReportAction
-      summary: Apply a permission-checked case or assignment transition
-      description: Every mutation includes the latest revision. Accept and decline also require the active assignmentId. Duplicate linking requires canonicalReportId and reason.
+      summary: Close a case with the latest revision
+      description: Only admins and co-admins with cases:dispatch can close an open case. The app exposes open and closed states while preserving legacy status values in storage.
       security: [{ bearerAuth: [] }]
       parameters:
         - in: path
@@ -367,12 +366,8 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [start_review, assign, reassign, accept, decline, resolve, dismiss, mark_duplicate, link_duplicate]
+                  enum: [close]
                 expectedRevision: { type: integer, minimum: 0 }
-                assignmentId: { type: string }
-                volunteerUserId: { type: string }
-                canonicalReportId: { type: string }
-                reason: { type: string, maxLength: 1000 }
       responses:
         '200':
           description: Updated case
@@ -381,15 +376,15 @@ paths:
               schema: { $ref: '#/components/schemas/ReportResponse' }
         '400': { description: Invalid action or missing action fields }
         '401': { description: Missing or expired access token }
-        '403': { description: Role or assignment does not permit this action }
+        '403': { description: Only admins and co-admins with cases:dispatch can close cases }
         '404': { description: Report or referenced volunteer is not available }
-        '409': { description: Stale revision, stale assignment, or invalid transition }
+        '409': { description: Stale revision or invalid case transition }
         '422': { description: Field validation failed }
   /reports/{id}/updates:
     post:
       operationId: addMobileReportUpdate
       summary: Add an authorized progress note, milestone, or evidence
-      description: Volunteers may update only an active assignment they accepted. A retry with the same Idempotency-Key returns the original result.
+      description: Any active volunteer or authorized staff member can update any open case. A retry with the same Idempotency-Key returns the original result.
       security: [{ bearerAuth: [] }]
       parameters:
         - in: path
@@ -442,7 +437,7 @@ paths:
                   report: { $ref: '#/components/schemas/Report' }
         '400': { description: Invalid update or idempotency key }
         '401': { description: Missing or expired access token }
-        '403': { description: Role or assignment does not permit this update }
+        '403': { description: Role does not permit this update }
         '404': { description: Report not found or outside the user's scope }
         '409': { description: Stale revision or conflicting idempotency key }
         '422': { description: Field validation failed }
@@ -511,6 +506,63 @@ paths:
         '404': { description: Volunteer application not found }
         '409': { description: Volunteer state changed or action is not valid }
         '502': { description: Invitation delivery failed and can be retried }
+  /chat/threads:
+    get:
+      operationId: listMobileChatThreads
+      summary: List the team channel and staff channel available to the current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Volunteers see the shared team channel; admins and editors also see staff coordination }
+        '401': { description: Missing or expired access token }
+  /chat/threads/{threadId}/messages:
+    get:
+      operationId: listMobileChatMessages
+      summary: Read persisted messages in an authorized chat thread
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: threadId
+          required: true
+          schema: { type: string, enum: [team, staff] }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Chronologically ordered messages }
+        '401': { description: Missing or expired access token }
+        '403': { description: Staff channel is limited to admins and editors }
+        '404': { description: Chat thread not found }
+    post:
+      operationId: sendMobileChatMessage
+      summary: Add a message to an authorized chat thread
+      description: Messages are persisted over HTTPS and the app polls for new messages. Reporter phone numbers and email addresses are rejected. WebSockets and case threads are future work.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: threadId
+          required: true
+          schema: { type: string, enum: [team, staff] }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201': { description: Message created or replayed from an idempotent retry }
+        '400': { description: Invalid request or idempotency key }
+        '401': { description: Missing or expired access token }
+        '403': { description: Staff channel is limited to admins and editors }
+        '404': { description: Chat thread not found }
+        '409': { description: Idempotency key reused for different message text }
+        '422': { description: Message is empty, too long, or contains contact details }
 components:
   securitySchemes:
     bearerAuth:
@@ -552,27 +604,23 @@ components:
         revision: { type: integer, minimum: 0 }
         evidenceAssetIds:
           type: array
-          description: Returned only to staff, the submitting volunteer, or the accepted assignee.
+          description: Returned only to staff, the submitting volunteer, or active volunteers while the case is open.
           items: { type: string, format: uuid }
         evidenceImages:
           type: array
           description: Short-lived private image URLs; only included when the role can view the underlying evidence.
           items: { $ref: '#/components/schemas/EvidenceImage' }
-        assignment:
-          oneOf:
-            - { type: 'null' }
-            - $ref: '#/components/schemas/Assignment'
         duplicateOf: { type: [string, 'null'] }
         allowedActions:
           type: array
           items:
             type: string
-            enum: [start_review, assign, reassign, accept, decline, add_update, resolve, dismiss, mark_duplicate, link_duplicate]
+            enum: [add_update, close]
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         reporter:
           type: object
-          description: Returned to staff; accepted assignees receive reporter name and phone only.
+          description: Staff see contact details; active volunteers see name and phone while the case is open. Volunteer contact access ends at closure.
           properties:
             name: { type: string }
             email: { type: string, format: email }
@@ -596,16 +644,6 @@ components:
             - { type: number, minimum: -90, maximum: 90 }
           minItems: 2
           maxItems: 2
-    Assignment:
-      type: object
-      required: [id, volunteerUserId, status, offeredAt]
-      properties:
-        id: { type: string }
-        volunteerUserId: { type: string }
-        volunteerName: { type: string, description: Staff-only projection. }
-        status: { type: string, enum: [offered, accepted, declined, ended] }
-        offeredAt: { type: string, format: date-time }
-        respondedAt: { type: [string, 'null'], format: date-time }
     CaseActivity:
       type: object
       required: [id, type, createdAt]
@@ -613,17 +651,27 @@ components:
         id: { type: string }
         type:
           type: string
-          enum: [report_created, review_started, assigned, reassigned, offer_accepted, offer_declined, note_added, milestone_added, resolved, dismissed, duplicate_marked, duplicate_linked]
+          enum: [report_created, review_started, note_added, milestone_added, resolved, dismissed, duplicate_marked, duplicate_linked]
         actorName: { type: string }
-        note: { type: string, description: Visible only to staff and the active assignee. }
+        note: { type: string, description: Visible to staff and volunteers who can read the open case. }
         milestone: { type: string }
         assetIds:
           type: array
           items: { type: string }
         evidenceImages:
           type: array
-          description: Short-lived private image URLs, only for staff and the active assignee.
+          description: Short-lived private image URLs, only for staff and volunteers who can read the open case.
           items: { $ref: '#/components/schemas/EvidenceImage' }
+        createdAt: { type: string, format: date-time }
+    ChatMessage:
+      type: object
+      required: [id, authorId, authorName, authorRole, text, createdAt]
+      properties:
+        id: { type: string }
+        authorId: { type: string }
+        authorName: { type: string }
+        authorRole: { type: string, enum: [admin, editor, volunteer] }
+        text: { type: string, maxLength: 2000 }
         createdAt: { type: string, format: date-time }
     EvidenceImage:
       type: object
