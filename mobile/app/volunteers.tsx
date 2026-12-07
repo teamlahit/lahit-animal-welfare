@@ -50,7 +50,7 @@ function statusColor(status: Application['status']) {
 
 export default function VolunteersScreen() {
   const { width } = useWindowDimensions();
-  const isWide = width >= 1100;
+  const isWide = width >= 1000;
   const router = useRouter();
   const { apiFetch, user } = useSession();
   const [applications, setApplications] = useState<Application[]>([]);
@@ -161,6 +161,7 @@ export default function VolunteersScreen() {
         <View style={styles.center}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.loadingText}>Loading applications…</Text></View>
       ) : (
         <FlatList
+          key={isWide ? 'volunteer-grid' : 'volunteer-list'}
           data={visibleApplications}
           keyExtractor={(item) => item._id}
           contentContainerStyle={[visibleApplications.length ? styles.list : styles.emptyList, isWide && styles.listWide]}
@@ -226,7 +227,7 @@ const styles = StyleSheet.create({
   loadingText: { marginTop: 12, color: colors.body, fontSize: 14, fontWeight: '600' },
   filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingBottom: 10 },
   filterRow: { gap: 8, paddingHorizontal: 18, paddingVertical: 2 },
-  filterChip: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
+  filterChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
   filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
   filterText: { color: colors.body, fontSize: 11, fontWeight: '700' },
   filterTextSelected: { color: colors.white },
@@ -249,7 +250,7 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.45 },
   detail: { marginTop: 10, color: colors.body, fontSize: 12, lineHeight: 18 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 15 },
-  actionButton: { minHeight: 40, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 13, backgroundColor: colors.surface },
+  actionButton: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 13, backgroundColor: colors.surface },
   primaryButton: { borderColor: colors.forest, backgroundColor: colors.forest },
   dangerButton: { borderColor: `${colors.red}55`, backgroundColor: colors.redSoft },
   disabledButton: { opacity: 0.5 },

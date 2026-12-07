@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
   recoveryDivider: { height: StyleSheet.hairlineWidth, marginTop: 20, marginBottom: 16, backgroundColor: colors.border },
   recoveryTitle: { color: colors.body, fontSize: 11, fontWeight: '800', textAlign: 'center' },
   recoveryActions: { flexDirection: 'row', gap: 9, marginTop: 10 },
-  recoveryLink: { flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 12, backgroundColor: colors.surfaceSoft },
+  recoveryLink: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 12, backgroundColor: colors.surfaceSoft },
   recoveryLinkText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   linkArrow: { color: colors.forest, fontSize: 16, lineHeight: 18 },
   footer: { marginTop: 18, color: colors.muted, fontSize: 10, textAlign: 'center' },

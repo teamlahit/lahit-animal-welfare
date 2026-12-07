@@ -58,7 +58,7 @@ function dateLabel(value: string) {
 
 export default function CasesScreen() {
   const { width } = useWindowDimensions();
-  const isWide = width >= 1100;
+  const isWide = width >= 1000;
   const router = useRouter();
   const { apiFetch, logout, status, user } = useSession();
   const [reports, setReports] = useState<Report[]>([]);
@@ -245,6 +245,7 @@ export default function CasesScreen() {
         </View>
       ) : (
         <FlatList
+          key={isWide ? 'cases-grid' : 'cases-list'}
           contentContainerStyle={[reports.length ? styles.listContent : styles.emptyContent, isWide && styles.listContentWide]}
           data={reports}
           numColumns={isWide ? 2 : 1}
@@ -294,7 +295,7 @@ const styles = StyleSheet.create({
   topBar: { minHeight: 66, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
   topBarContent: { width: '100%', minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
   topBarContentWide: { maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 38 },
-  signOutButton: { minWidth: 78, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surface },
+  signOutButton: { minWidth: 78, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surface },
   signOutPressed: { backgroundColor: colors.surfaceSoft },
   signOutDisabled: { opacity: 0.65 },
   signOutText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
@@ -328,13 +329,13 @@ const styles = StyleSheet.create({
   volunteerCtaArrow: { marginLeft: 10, color: colors.forest, fontSize: 20, lineHeight: 22 },
   filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingBottom: 12 },
   viewToggle: { flexDirection: 'row', alignSelf: 'flex-start', marginHorizontal: 20, marginBottom: 15, padding: 4, borderRadius: 14, backgroundColor: colors.surfaceSoft },
-  viewOption: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 10 },
+  viewOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10 },
   viewOptionSelected: { backgroundColor: colors.surface },
   viewOptionText: { color: colors.muted, fontSize: 11, fontWeight: '800' },
   viewOptionTextSelected: { color: colors.forest },
   filterRow: { gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
   filterRowWide: { paddingHorizontal: 38 },
-  filterChip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
+  filterChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
   filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
   filterText: { color: colors.body, fontSize: 11, fontWeight: '700' },
   filterTextSelected: { color: colors.white },

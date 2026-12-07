@@ -61,7 +61,7 @@ function formatDate(value?: string) {
 
 export default function CaseDetailScreen() {
   const { width } = useWindowDimensions();
-  const isWide = width >= 1100;
+  const isWide = width >= 960;
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { apiFetch, status, user } = useSession();
@@ -632,7 +632,7 @@ const styles = StyleSheet.create({
   textInput: { minHeight: 78, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa', color: colors.ink, fontSize: 12, lineHeight: 18, textAlignVertical: 'top' },
   noteInput: { minHeight: 112, marginTop: 12, marginBottom: 12 },
   photoActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  photoButton: { minHeight: 40, flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: '#fbfcfa' },
+  photoButton: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: '#fbfcfa' },
   photoButtonText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   photoPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, padding: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa' },
   photoThumbnail: { width: 52, height: 52, borderRadius: 9, backgroundColor: colors.surfaceSoft },
@@ -640,7 +640,7 @@ const styles = StyleSheet.create({
   removePhotoButton: { paddingHorizontal: 8, paddingVertical: 7 },
   removePhotoText: { color: colors.red, fontSize: 10, fontWeight: '900' },
   milestoneRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 8, marginBottom: 12 },
-  milestoneChip: { minHeight: 33, justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
+  milestoneChip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
   milestoneChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
   milestoneText: { color: colors.body, fontSize: 10, fontWeight: '700' },
   milestoneTextSelected: { color: colors.white },
@@ -664,6 +664,6 @@ const styles = StyleSheet.create({
   stateBody: { marginTop: 7, color: colors.body, fontSize: 12, lineHeight: 19, textAlign: 'center' },
   primaryButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', marginTop: 18, borderRadius: 13, backgroundColor: colors.forest },
   primaryButtonText: { color: colors.white, fontSize: 12, fontWeight: '900' },
-  secondaryButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', marginTop: 8 },
+  secondaryButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', marginTop: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surfaceSoft },
   secondaryButtonText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
 });
