@@ -176,6 +176,9 @@ export default function LoginScreen() {
               >
                 {busy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryText}>Sign in</Text>}
               </Pressable>
+              <Pressable accessibilityRole="link" disabled={busy} onPress={() => router.replace('/')} style={styles.recoveryLink}>
+                <Text style={styles.recoveryLinkText}>Back to public services</Text>
+              </Pressable>
               <View style={styles.recoveryDivider} />
               <Text style={styles.recoveryTitle}>Need to set or reset a password?</Text>
               <View style={styles.recoveryActions}>

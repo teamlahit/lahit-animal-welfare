@@ -20,8 +20,7 @@ function endpointFor(path: string) {
   return endpoint;
 }
 
-export async function requestApi(path: string, init: RequestInit = {}) {
-  const endpoint = endpointFor(path);
+async function requestJson(endpoint: URL, init: RequestInit) {
   const localHttp = __DEV__ && endpoint.protocol === 'http:';
   if ((endpoint.protocol !== 'https:' && !localHttp) || endpoint.username || endpoint.password) {
     throw new Error('Use an HTTPS address for the LAHIT API.');
@@ -33,6 +32,10 @@ export async function requestApi(path: string, init: RequestInit = {}) {
     headers.set('Content-Type', 'application/json');
   }
   return fetch(endpoint.toString(), { ...init, headers });
+}
+
+export function requestApi(path: string, init: RequestInit = {}) {
+  return requestJson(endpointFor(path), init);
 }
 
 export async function responseData<T = any>(response: Response): Promise<T> {
@@ -63,4 +66,16 @@ export async function checkApiConnection() {
 export function publicSiteUrl(path: string) {
   if (!apiBaseUrl) return null;
   return new URL(path.replace(/^\/+/, ''), `${new URL(apiBaseUrl).origin}/`).toString();
+}
+
+export async function requestPublicApi<T>(resource: 'animals' | 'adoption-inquiries' | 'rescue-reports', body?: object, headers?: HeadersInit) {
+  const url = publicSiteUrl(`/api/${resource}/`);
+  if (!url) throw new Error('The LAHIT server address is missing.');
+  const response = await requestJson(new URL(url), {
+    credentials: 'omit',
+    headers,
+    method: body ? 'POST' : 'GET',
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return responseData<T>(response);
 }

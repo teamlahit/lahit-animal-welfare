@@ -3,8 +3,8 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
-import BrandLockup from '../../components/BrandLockup';
-import { colors } from '../../components/theme';
+import WorkspaceHeader from '../../components/WorkspaceHeader';
+import { colors, workspace, workspaceHeading } from '../../components/theme';
 import { useSession } from '../../lib/session';
 
 type ChatThread = { id: 'team' | 'staff'; title: string; description: string };
@@ -39,14 +39,14 @@ export default function ChatThreadsScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <View style={styles.topBar}><BrandLockup compact /></View>
+      <WorkspaceHeader />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadThreads(true)} tintColor={colors.forest} colors={[colors.forest]} />}
       >
-        <Text style={styles.eyebrow}>LAHIT CONNECT</Text>
-        <Text accessibilityRole="header" style={styles.title}>Team chat</Text>
-        <Text style={styles.subtitle}>Coordinate with the people helping animals across LAHIT.</Text>
+        <Text style={workspaceHeading.eyebrow}>MESSAGES</Text>
+        <Text accessibilityRole="header" style={workspaceHeading.title}>Team chat</Text>
+        <Text style={workspaceHeading.subtitle}>Coordinate with the people helping animals across LAHIT.</Text>
         {loading ? <ActivityIndicator style={styles.loader} size="large" color={colors.forest} /> : null}
         {error ? (
           <View style={styles.errorCard}>
@@ -81,13 +81,9 @@ export default function ChatThreadsScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  topBar: { minHeight: 64, justifyContent: 'center', paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
-  content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, paddingBottom: 28 },
-  eyebrow: { marginTop: 8, color: colors.terracotta, fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
-  title: { marginTop: 6, color: colors.ink, fontSize: 28, fontWeight: '900', letterSpacing: -0.8 },
-  subtitle: { marginTop: 5, color: colors.body, fontSize: 13, lineHeight: 19 },
+  content: { width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 28 },
   loader: { marginTop: 36 },
-  threadCard: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 13, marginTop: 13, padding: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 19, backgroundColor: colors.surface },
+  threadCard: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 13, marginTop: 13, padding: 15, borderWidth: 1, borderColor: colors.border, borderRadius: workspace.cardRadius, backgroundColor: colors.surface },
   pressed: { opacity: 0.82 },
   threadIcon: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.surfaceSoft },
   threadIconText: { color: colors.forest, fontSize: 18, fontWeight: '900' },

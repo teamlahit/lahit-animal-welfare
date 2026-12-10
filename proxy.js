@@ -5,6 +5,12 @@ const allowedOrigins = new Set([
   'http://127.0.0.1:8081',
 ]);
 
+const publicIntakeMethods = new Map([
+  ['/api/animals', 'GET'],
+  ['/api/adoption-inquiries', 'POST'],
+  ['/api/rescue-reports', 'POST'],
+]);
+
 const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Accept, Authorization, Content-Type, Idempotency-Key',
@@ -16,8 +22,12 @@ export function proxy(request) {
   if (process.env.LAHIT_MOBILE_STAGING !== '1') return NextResponse.next();
 
   const origin = request.headers.get('origin');
-  const isMobileApi = request.nextUrl.pathname.startsWith('/api/mobile/v1/');
-  if (!isMobileApi || !origin || !allowedOrigins.has(origin)) {
+  const pathname = request.nextUrl.pathname;
+  const isMobileApi = pathname.startsWith('/api/mobile/v1/');
+  const publicMethod = publicIntakeMethods.get(pathname.replace(/\/+$/, ''));
+  const method = request.method === 'OPTIONS' ? request.headers.get('access-control-request-method') : request.method;
+  const isPublicIntake = publicMethod && method === publicMethod;
+  if ((!isMobileApi && !isPublicIntake) || !origin || !allowedOrigins.has(origin)) {
     if (isMobileApi && request.method === 'OPTIONS') {
       return new Response(null, { status: 403 });
     }
@@ -26,6 +36,7 @@ export function proxy(request) {
 
   const headers = {
     ...corsHeaders,
+    ...(isPublicIntake ? { 'Access-Control-Allow-Methods': `${publicMethod}, OPTIONS` } : {}),
     'Access-Control-Allow-Origin': origin,
   };
 
@@ -41,5 +52,5 @@ export function proxy(request) {
 }
 
 export const config = {
-  matcher: '/api/mobile/v1/:path*',
+  matcher: ['/api/mobile/v1/:path*', '/api/animals', '/api/adoption-inquiries', '/api/rescue-reports'],
 };

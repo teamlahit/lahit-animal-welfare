@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  Alert,
   ActivityIndicator,
   Image,
   Linking,
@@ -17,9 +16,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
-import BrandLockup from '../../components/BrandLockup';
+import WorkspaceHeader from '../../components/WorkspaceHeader';
 import StatusBadge from '../../components/StatusBadge';
-import { colors } from '../../components/theme';
+import { colors, workspace } from '../../components/theme';
+import { confirmAction } from '../../lib/confirmAction';
 import { useSession } from '../../lib/session';
 import { EvidencePhoto, uploadEvidence } from '../../lib/uploads';
 
@@ -139,13 +139,6 @@ export default function CaseDetailScreen() {
     }
   }
 
-  function confirmAction(action: string, title: string, message: string) {
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: title, style: action === 'dismiss' || action === 'close' ? 'destructive' : 'default', onPress: () => void performAction(action) },
-    ]);
-  }
-
   async function chooseUpdatePhoto(camera: boolean) {
     if (updateBusy) return;
     setUpdateError('');
@@ -239,14 +232,7 @@ export default function CaseDetailScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backArrow}>‹</Text>
-          <Text style={styles.backText}>Cases</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.topTitle}>CASE DETAILS</Text>
-        <BrandLockup compact markOnly />
-      </View>
+      <WorkspaceHeader title="Case details" backLabel="Back to cases" onBack={() => router.canGoBack() ? router.back() : router.replace('/cases')} />
 
       {loading ? (
         <View style={styles.center}>
@@ -294,7 +280,7 @@ export default function CaseDetailScreen() {
               <Text style={styles.formHint}>This removes the case from the open list. Volunteers will no longer see the reporter’s contact details.</Text>
               {actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
               <View style={styles.actionButtons}>
-                <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('close', 'Close this case?', 'Volunteers will no longer see this case as open or have access to the reporter’s contact details.')} style={[styles.primaryButton, actionBusy && styles.buttonDisabled]}>
+                <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('Close this case?', 'Volunteers will no longer see this case as open or have access to the reporter’s contact details.', 'Close case', () => void performAction('close'), true)} style={[styles.primaryButton, actionBusy && styles.buttonDisabled]}>
                   <Text style={styles.primaryButtonText}>{actionBusy ? 'Closing…' : 'Close case'}</Text>
                 </Pressable>
               </View>
@@ -446,12 +432,7 @@ export default function CaseDetailScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  topBar: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
-  backButton: { minWidth: 78, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  backArrow: { marginTop: -2, color: colors.forest, fontSize: 25, lineHeight: 28 },
-  backText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  topTitle: { color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
-  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 30, gap: 14 },
+  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 30, gap: 14 },
   contentWide: { maxWidth: 1000, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 42, gap: 17 },
   heroCard: { padding: 22, borderRadius: 25, backgroundColor: colors.forestDeep },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

@@ -92,7 +92,7 @@ export async function GET(request) {
     const users = await User.find({
       role: 'volunteer',
       email: { $in: emails },
-    }).select('_id name email').lean();
+    }).select('_id name email isActive').lean();
     const usersByEmail = new Map(users.map((user) => [user.email.toLowerCase(), user]));
     const rows = applicationPage.flatMap((application) => {
       const user = usersByEmail.get(application.email.toLowerCase());

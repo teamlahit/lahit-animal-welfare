@@ -12,9 +12,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
-import BrandLockup from '../../components/BrandLockup';
+import WorkspaceHeader from '../../components/WorkspaceHeader';
 import StatusBadge, { statusLabel } from '../../components/StatusBadge';
-import { colors } from '../../components/theme';
+import { colors, workspace, workspaceHeading } from '../../components/theme';
 import { useSession, type MobileUser } from '../../lib/session';
 
 type Report = {
@@ -144,23 +144,16 @@ export default function CasesScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <View style={styles.topBar}>
-        <View style={[styles.topBarContent, isWide && styles.topBarContentWide]}>
-          <BrandLockup compact />
-        </View>
-      </View>
+      <WorkspaceHeader />
 
       <View style={[styles.heading, isWide && styles.headingWide]}>
         <View style={styles.headingCopy}>
-          <View style={[styles.rolePill, isWide && styles.rolePillWide]}>
-            <View style={[styles.onlineDot, isWide && styles.onlineDotWide]} />
-            <Text style={[styles.roleLabel, isWide && styles.roleLabelWide]}>{user?.role === 'volunteer' ? 'VOLUNTEER SPACE' : 'ADMIN SPACE'}</Text>
-          </View>
-          <Text accessibilityRole="header" style={[styles.title, isWide && styles.titleWide]}>{roleTitle(user, volunteerView)}</Text>
-          <Text style={[styles.greeting, isWide && styles.greetingWide]}>{greeting}</Text>
+          <Text style={[workspaceHeading.eyebrow, isWide && styles.roleLabelWide]}>{user?.role === 'volunteer' ? 'VOLUNTEER SPACE' : 'ADMIN SPACE'}</Text>
+          <Text accessibilityRole="header" style={[workspaceHeading.title, isWide && styles.titleWide]}>{roleTitle(user, volunteerView)}</Text>
+          <Text style={[workspaceHeading.subtitle, isWide && styles.greetingWide]}>{greeting}</Text>
         </View>
         <View style={[styles.headingActions, isWide && styles.headingActionsWide]}>
-          {user?.role === 'volunteer' || user?.role === 'admin' ? (
+          {user ? (
             <Pressable accessibilityRole="button" onPress={() => router.push('/report')} style={({ pressed }) => [styles.reportCta, isWide && styles.reportCtaWide, pressed && styles.reportCtaPressed]}>
               <Text style={[styles.reportCtaPlus, isWide && styles.reportCtaPlusWide]}>＋</Text>
               <Text style={[styles.reportCtaText, isWide && styles.reportCtaTextWide]}>Report a rescue</Text>
@@ -249,7 +242,9 @@ export default function CasesScreen() {
           ListHeaderComponent={(
             <View style={styles.listHeading}>
               <Text style={styles.listCount}>{reports.length} {reports.length === 1 ? 'case' : 'cases'} shown</Text>
-              <Text style={styles.listHint}>Pull down to refresh</Text>
+              <Pressable accessibilityRole="button" onPress={() => void loadReports(true)} disabled={refreshing} style={styles.refreshButton}>
+                <Text style={styles.refreshLabel}>{refreshing ? 'Refreshing…' : 'Refresh'}</Text>
+              </Pressable>
             </View>
           )}
           ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.listFooter} color={colors.forest} /> : undefined}
@@ -283,21 +278,11 @@ export default function CasesScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  topBar: { minHeight: 66, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
-  topBarContent: { width: '100%', minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
-  topBarContentWide: { maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 38 },
-  heading: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12 },
+  heading: { paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 12 },
   headingWide: { width: '100%', maxWidth: 1240, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 24, marginTop: 26, marginBottom: 20, paddingHorizontal: 30, paddingTop: 27, paddingBottom: 27, borderRadius: 24, backgroundColor: colors.forestDeep },
   headingCopy: { flex: 1, minWidth: 0 },
-  rolePill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 99, backgroundColor: '#e9eee7' },
-  rolePillWide: { backgroundColor: '#285641' },
-  onlineDot: { width: 6, height: 6, borderRadius: 99, backgroundColor: colors.forest },
-  onlineDotWide: { backgroundColor: '#a8d5ae' },
   roleLabelWide: { color: '#dce9df' },
-  roleLabel: { color: colors.forest, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  title: { marginTop: 8, color: colors.ink, fontSize: 27, fontWeight: '900', letterSpacing: -0.8 },
   titleWide: { color: colors.white, fontSize: 34, letterSpacing: -1.2 },
-  greeting: { marginTop: 4, color: colors.body, fontSize: 13, lineHeight: 19 },
   greetingWide: { color: '#d1dfd5', fontSize: 14, lineHeight: 21 },
   headingActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   headingActionsWide: { justifyContent: 'flex-end', marginTop: 0 },
@@ -329,13 +314,14 @@ const styles = StyleSheet.create({
   filterMenuText: { color: colors.body, fontSize: 12, fontWeight: '700' },
   filterMenuTextSelected: { color: colors.forest, fontWeight: '900' },
   filterMenuCheck: { color: colors.forest, fontSize: 15, fontWeight: '900' },
-  listContent: { paddingHorizontal: 18, paddingTop: 7, paddingBottom: 26 },
+  listContent: { paddingHorizontal: workspace.gutter, paddingTop: 7, paddingBottom: 26 },
   listContentWide: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 38, paddingTop: 8, paddingBottom: 36 },
   columnWrapper: { gap: 14 },
-  emptyContent: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 7, paddingBottom: 26 },
+  emptyContent: { flexGrow: 1, paddingHorizontal: workspace.gutter, paddingTop: 7, paddingBottom: 26 },
   listHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9, paddingHorizontal: 2 },
   listCount: { color: colors.ink, fontSize: 13, fontWeight: '900' },
-  listHint: { color: colors.muted, fontSize: 10, fontWeight: '600' },
+  refreshButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  refreshLabel: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   listFooter: { paddingVertical: 18 },
   reportCard: { marginBottom: 10, padding: 17, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   reportCardWide: { flex: 1, minWidth: 0, minHeight: 190, marginBottom: 14, padding: 20, borderRadius: 22 },

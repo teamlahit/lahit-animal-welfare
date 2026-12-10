@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
+import WorkspaceHeader from '../../components/WorkspaceHeader';
 import { colors } from '../../components/theme';
 import { useSession } from '../../lib/session';
 
@@ -162,14 +163,7 @@ export default function ChatThreadScreen() {
   return (
     <SafeAreaView style={styles.page}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to chats" onPress={() => router.back()} style={styles.backButton}><Text style={styles.backArrow}>‹</Text></Pressable>
-          <View style={styles.headerCopy}>
-            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-            <Text style={styles.headerHint}>Messages refresh automatically</Text>
-          </View>
-          <View style={styles.headerMark}><Text style={styles.headerMarkText}>{threadId === 'staff' ? 'S' : 'L'}</Text></View>
-        </View>
+        <WorkspaceHeader title={title} backLabel="Back to chats" onBack={() => router.canGoBack() ? router.back() : router.replace('/chat')} />
 
         <View style={styles.safetyNote}><Text style={styles.safetyText}>Please don’t post reporter phone numbers or email addresses here. Use the open case contact card to reach them.</Text></View>
 
@@ -230,14 +224,6 @@ export default function ChatThreadScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
-  header: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
-  backButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.surfaceSoft },
-  backArrow: { marginTop: -4, color: colors.forest, fontSize: 30, lineHeight: 34 },
-  headerCopy: { flex: 1, minWidth: 0 },
-  title: { color: colors.ink, fontSize: 15, fontWeight: '900' },
-  headerHint: { marginTop: 2, color: colors.muted, fontSize: 10 },
-  headerMark: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#e9eee7' },
-  headerMarkText: { color: colors.forest, fontSize: 14, fontWeight: '900' },
   safetyNote: { marginHorizontal: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: '#edf1ec' },
   safetyText: { color: colors.body, fontSize: 10, lineHeight: 15 },
   messageList: { flex: 1 },

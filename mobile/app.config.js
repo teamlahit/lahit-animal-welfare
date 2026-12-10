@@ -35,6 +35,10 @@ export default {
       isIosBackgroundLocationEnabled: false,
     }],
   ],
-  android: { package: identifier },
+  android: {
+    package: identifier,
+    allowBackup: false,
+    ...(variant === 'development' ? {} : { blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'] }),
+  },
   ios: { bundleIdentifier: identifier },
 };

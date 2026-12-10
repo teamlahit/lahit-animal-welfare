@@ -4,7 +4,7 @@ import RescueReport from '@/models/RescueReport';
 import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
 import { apiErrorResponse } from '@/lib/api-error';
 import { applyCaseAction, CaseWorkflowError } from '@/lib/case-service';
-import { evidenceImagesForAssets } from '@/lib/mobile-evidence';
+import { evidenceImagesForAssets, reportImageForDelivery } from '@/lib/mobile-evidence';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +41,7 @@ export async function PUT(request, { params }) {
       reason,
     }, { ...session.user, surface: 'web' });
     const reportData = report.toObject();
+    reportData.image = reportImageForDelivery(reportData.image);
     reportData.evidenceImages = await evidenceImagesForAssets(reportData.evidenceAssetIds || []);
     return NextResponse.json({ success: true, data: reportData });
   } catch (error) {

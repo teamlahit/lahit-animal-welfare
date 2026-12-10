@@ -3,8 +3,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
-import BrandLockup from '../components/BrandLockup';
-import { colors } from '../components/theme';
+import WorkspaceHeader from '../components/WorkspaceHeader';
+import { colors, workspace, workspaceHeading } from '../components/theme';
 import { useSession } from '../lib/session';
 
 function roleLabel(role?: string) {
@@ -19,7 +19,7 @@ export default function ProfileScreen() {
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    if (status === 'signedOut') router.replace('/login');
+    if (status === 'signedOut') router.replace('/');
   }, [router, status]);
 
   async function signOut() {
@@ -27,7 +27,6 @@ export default function ProfileScreen() {
     setSigningOut(true);
     try {
       await logout();
-      router.replace('/login');
     } finally {
       setSigningOut(false);
     }
@@ -44,13 +43,13 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <View style={styles.topBar}><BrandLockup compact /></View>
+      <WorkspaceHeader />
       {status === 'loading' ? (
         <View style={styles.loading}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.bodyText}>Loading your profile…</Text></View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
-          <Text accessibilityRole="header" style={styles.title}>Profile</Text>
+          <Text style={workspaceHeading.eyebrow}>YOUR ACCOUNT</Text>
+          <Text accessibilityRole="header" style={[workspaceHeading.title, styles.titleSpacing]}>Profile</Text>
           <View style={styles.profileCard}>
             <View style={styles.avatar}><Text style={styles.avatarText}>{(user?.name?.trim() || user?.email || 'L').charAt(0).toUpperCase()}</Text></View>
             <Text style={styles.name}>{user?.name || 'LAHIT team member'}</Text>
@@ -85,11 +84,9 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  topBar: { minHeight: 64, justifyContent: 'center', paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surface },
-  content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 20, paddingBottom: 28 },
-  eyebrow: { marginTop: 8, color: colors.terracotta, fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
-  title: { marginTop: 6, marginBottom: 16, color: colors.ink, fontSize: 28, fontWeight: '900', letterSpacing: -0.8 },
-  profileCard: { alignItems: 'center', padding: 23, borderWidth: 1, borderColor: colors.border, borderRadius: 22, backgroundColor: colors.surface },
+  content: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 28 },
+  titleSpacing: { marginBottom: 16 },
+  profileCard: { alignItems: 'center', padding: 23, borderWidth: 1, borderColor: colors.border, borderRadius: workspace.cardRadius, backgroundColor: colors.surface },
   avatar: { width: 66, height: 66, alignItems: 'center', justifyContent: 'center', borderRadius: 23, backgroundColor: '#e9eee7' },
   avatarText: { color: colors.forest, fontSize: 25, fontWeight: '900' },
   name: { marginTop: 13, color: colors.ink, fontSize: 18, fontWeight: '900', textAlign: 'center' },

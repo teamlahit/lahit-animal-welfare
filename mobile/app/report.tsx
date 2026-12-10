@@ -17,12 +17,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
-import BrandLockup from '../components/BrandLockup';
-import { colors } from '../components/theme';
+import WorkspaceHeader from '../components/WorkspaceHeader';
+import { colors, workspace, workspaceHeading } from '../components/theme';
+import { requestPublicApi } from '../lib/api';
 import { useSession } from '../lib/session';
 import { EvidencePhoto, uploadEvidence } from '../lib/uploads';
 
 const animalTypes = ['Dog', 'Cat', 'Cow', 'Bird', 'Other'];
+const MAX_GUEST_IMAGE_LENGTH = 2_000_000;
 
 function coordinate(value: string, min: number, max: number) {
   if (!value.trim()) return null;
@@ -41,7 +43,8 @@ export default function ReportRescueScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 960;
   const router = useRouter();
-  const { apiFetch, user } = useSession();
+  const { apiFetch, status, user } = useSession();
+  const isGuest = status === 'signedOut';
   const [animalType, setAnimalType] = useState('Dog');
   const [reporterName, setReporterName] = useState(user?.name || '');
   const [reporterEmail, setReporterEmail] = useState(user?.email || '');
@@ -50,13 +53,15 @@ export default function ReportRescueScreen() {
   const [description, setDescription] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
-  const [photo, setPhoto] = useState<EvidencePhoto | null>(null);
+  const [photo, setPhoto] = useState<(EvidencePhoto & { publicImage?: string }) | null>(null);
   const [uploadedAssetId, setUploadedAssetId] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [locationBusy, setLocationBusy] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [reference, setReference] = useState('');
+  const pending = useRef(false);
   const submissionKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const draftId = useRef(createUuid());
 
@@ -65,23 +70,31 @@ export default function ReportRescueScreen() {
     setError('');
     setPhotoBusy(true);
     try {
-      const permission = camera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setError(camera ? 'Allow camera access to take a rescue photo.' : 'Allow photo access to choose a rescue photo.');
-        return;
+      if (Platform.OS !== 'web') {
+        const permission = camera
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          setError(camera ? 'Allow camera access to take a rescue photo.' : 'Allow photo access to choose a rescue photo.');
+          return;
+        }
       }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: isGuest ? 0.6 : 0.78, exif: false, base64: isGuest };
       const result = camera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.78, exif: false })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.78, exif: false });
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
       if (result.canceled || !result.assets?.[0]) return;
       const selected = result.assets[0];
-      if (selected.fileSize && selected.fileSize > 8 * 1024 * 1024) {
+      const publicImage = isGuest && selected.base64 ? `data:image/jpeg;base64,${selected.base64}` : undefined;
+      if (isGuest && (!publicImage || publicImage.length > MAX_GUEST_IMAGE_LENGTH)) {
+        setError('Choose a smaller photo, or send the report without one.');
+        return;
+      }
+      if (!isGuest && selected.fileSize && selected.fileSize > 8 * 1024 * 1024) {
         setError('Choose a photo smaller than 8 MB.');
         return;
       }
-      setPhoto({ uri: selected.uri, fileName: selected.fileName, mimeType: selected.mimeType, fileSize: selected.fileSize });
+      setPhoto({ uri: selected.uri, fileName: selected.fileName, mimeType: selected.mimeType, fileSize: selected.fileSize, publicImage });
       setUploadedAssetId(null);
       submissionKey.current = null;
     } catch {
@@ -120,7 +133,7 @@ export default function ReportRescueScreen() {
   }
 
   async function submit() {
-    if (submitting) return;
+    if (pending.current || status === 'loading') return;
     setError('');
     if (!reporterName.trim() || phone.trim().length < 5 || location.trim().length < 3 || description.trim().length < 5) {
       setError('Add your name, callback phone, a landmark, and a clear description.');
@@ -128,13 +141,38 @@ export default function ReportRescueScreen() {
     }
     const lat = coordinate(latitude, -90, 90);
     const lon = coordinate(longitude, -180, 180);
-    if (lat === undefined || lon === undefined || ((lat === null) !== (lon === null))) {
+    if (!isGuest && (lat === undefined || lon === undefined || ((lat === null) !== (lon === null)))) {
       setError('Enter both latitude and longitude within their valid ranges, or leave both blank.');
       return;
     }
 
+    pending.current = true;
     setSubmitting(true);
     try {
+      const details = {
+        animalType,
+        reporterName: reporterName.trim(),
+        reporterEmail: reporterEmail.trim(),
+        phone: phone.trim(),
+        location: location.trim(),
+        description: description.trim(),
+      };
+      if (isGuest) {
+        const guestPayload = {
+          ...details,
+          ...(photo?.publicImage ? { image: photo.publicImage } : {}),
+        };
+        const fingerprint = JSON.stringify(guestPayload);
+        if (submissionKey.current?.fingerprint !== fingerprint) {
+          submissionKey.current = { fingerprint, key: createUuid() };
+        }
+        const response = await requestPublicApi<{ data: { _id: string } }>('rescue-reports', guestPayload, {
+          'Idempotency-Key': submissionKey.current.key,
+        });
+        setReference(response.data._id);
+        return;
+      }
+
       let assetId = uploadedAssetId;
       if (photo && !assetId) {
         setPhotoBusy(true);
@@ -142,13 +180,8 @@ export default function ReportRescueScreen() {
         setUploadedAssetId(assetId);
       }
       const payload = {
-        animalType,
-        reporterName: reporterName.trim(),
-        reporterEmail: reporterEmail.trim(),
-        phone: phone.trim(),
-        location: location.trim(),
-        description: description.trim(),
-        ...(lat !== null && lon !== null ? { locationCoordinates: { type: 'Point', coordinates: [lon, lat] } } : {}),
+        ...details,
+        ...(typeof lat === 'number' && typeof lon === 'number' ? { locationCoordinates: { type: 'Point', coordinates: [lon, lat] } } : {}),
         ...(photo ? { draftId: draftId.current, assetIds: assetId ? [assetId] : [] } : {}),
       };
       const fingerprint = JSON.stringify(payload);
@@ -165,26 +198,46 @@ export default function ReportRescueScreen() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The report could not be sent. Your details are still here.');
     } finally {
+      pending.current = false;
       setSubmitting(false);
       setPhotoBusy(false);
     }
   }
 
+  function closeReport() {
+    if (pending.current) return;
+    if (router.canGoBack()) router.back();
+    else router.replace(isGuest ? '/' : '/cases');
+  }
+
+  if (reference) {
+    return (
+      <SafeAreaView style={styles.page}>
+        <WorkspaceHeader />
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.formCard}>
+            <Text accessibilityRole="header" style={workspaceHeading.title}>Rescue report received</Text>
+            <Text style={workspaceHeading.subtitle}>Save this reference if you need to contact LAHIT about your report.</Text>
+            <Text selectable style={styles.reference}>{reference}</Text>
+            <Text style={workspaceHeading.subtitle}>For urgent veterinary help, call 1962.</Text>
+            <Pressable accessibilityRole="button" style={styles.submitButton} onPress={() => router.replace('/')}>
+              <Text style={styles.submitText}>Back to home</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.page}>
-      <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backArrow}>‹</Text>
-          <Text style={styles.backText}>Cases</Text>
-        </Pressable>
-        <BrandLockup compact markOnly />
-      </View>
+      {isGuest ? <WorkspaceHeader title="Rescue report" backLabel="Back to home" onBack={closeReport} /> : <WorkspaceHeader />}
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[styles.content, isWide && styles.contentWide]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.heading}>
-            <Text style={styles.eyebrow}>RESCUE INTAKE</Text>
-            <Text accessibilityRole="header" style={styles.title}>Report an animal in need</Text>
-            <Text style={styles.subtitle}>Share a clear landmark and callback number so the LAHIT team can review the report.</Text>
+            <Text style={workspaceHeading.eyebrow}>RESCUE INTAKE</Text>
+            <Text accessibilityRole="header" style={workspaceHeading.title}>Report an animal in need</Text>
+            <Text style={workspaceHeading.subtitle}>Share a clear landmark and callback number so the LAHIT team can review the report.</Text>
           </View>
 
           <View style={styles.notice}>
@@ -195,11 +248,8 @@ export default function ReportRescueScreen() {
           <View style={styles.formCard}>
             <Text style={styles.requiredHint}>* Required to send this report</Text>
             <View style={styles.sectionHeading}>
-              <View style={styles.sectionNumber}><Text style={styles.sectionNumberText}>01</Text></View>
-              <View style={styles.sectionHeadingCopy}>
-                <Text style={styles.sectionTitle}>Rescue details</Text>
-                <Text style={styles.sectionHint}>Tell us what is happening and where.</Text>
-              </View>
+              <Text style={styles.sectionTitle}>Rescue details</Text>
+              <Text style={styles.sectionHint}>Tell us what is happening and where.</Text>
             </View>
             <Text style={styles.label}>Animal type *</Text>
             <View style={styles.chipRow}>
@@ -213,27 +263,26 @@ export default function ReportRescueScreen() {
             <Text style={styles.label}>Landmark or exact location *</Text>
             <TextInput value={location} onChangeText={setLocation} maxLength={500} placeholder="Area, street, nearby shop, or a Maps link" placeholderTextColor={colors.muted} style={styles.input} />
 
-            <Text style={styles.label}>Coordinates (optional)</Text>
-            <View style={styles.coordinateRow}>
-              <TextInput value={latitude} onChangeText={setLatitude} keyboardType="decimal-pad" maxLength={16} placeholder="Latitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
-              <TextInput value={longitude} onChangeText={setLongitude} keyboardType="decimal-pad" maxLength={16} placeholder="Longitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
-            </View>
-            <Text style={styles.helper}>If you have the coordinates, enter both. The landmark is still required.</Text>
-            <Pressable accessibilityRole="button" disabled={locationBusy || submitting} onPress={() => void requestCurrentLocation()} style={[styles.locationButton, (locationBusy || submitting) && styles.buttonMuted]}>
-              {locationBusy ? <ActivityIndicator size="small" color={colors.forest} /> : <Text style={styles.locationButtonText}>◎  Use current location</Text>}
-            </Pressable>
-            {locationMessage ? <Text accessibilityRole="alert" style={styles.helper}>{locationMessage}</Text> : null}
+            {status === 'signedIn' ? <>
+              <Text style={styles.label}>Coordinates (optional)</Text>
+              <View style={styles.coordinateRow}>
+                <TextInput value={latitude} onChangeText={setLatitude} keyboardType="decimal-pad" maxLength={16} placeholder="Latitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
+                <TextInput value={longitude} onChangeText={setLongitude} keyboardType="decimal-pad" maxLength={16} placeholder="Longitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
+              </View>
+              <Text style={styles.helper}>If you have the coordinates, enter both. The landmark is still required.</Text>
+              <Pressable accessibilityRole="button" disabled={locationBusy || submitting} onPress={() => void requestCurrentLocation()} style={[styles.locationButton, (locationBusy || submitting) && styles.buttonMuted]}>
+                {locationBusy ? <ActivityIndicator size="small" color={colors.forest} /> : <Text style={styles.locationButtonText}>◎  Use current location</Text>}
+              </Pressable>
+              {locationMessage ? <Text accessibilityRole="alert" style={styles.helper}>{locationMessage}</Text> : null}
+            </> : null}
 
             <Text style={styles.label}>What happened? *</Text>
             <TextInput value={description} onChangeText={setDescription} multiline maxLength={5000} placeholder="Describe the animal’s condition and what help is needed." placeholderTextColor={colors.muted} style={[styles.input, styles.descriptionInput]} />
 
             <View style={styles.sectionDivider} />
             <View style={styles.sectionHeading}>
-              <View style={styles.sectionNumber}><Text style={styles.sectionNumberText}>02</Text></View>
-              <View style={styles.sectionHeadingCopy}>
-                <Text style={styles.sectionTitle}>Your contact details</Text>
-                <Text style={styles.sectionHint}>The team may need to reach you about this report.</Text>
-              </View>
+              <Text style={styles.sectionTitle}>Your contact details</Text>
+              <Text style={styles.sectionHint}>The team may need to reach you about this report.</Text>
             </View>
             <Text style={styles.label}>Your name *</Text>
             <TextInput value={reporterName} onChangeText={setReporterName} autoCapitalize="words" maxLength={160} placeholder="Name for the rescue team" placeholderTextColor={colors.muted} style={styles.input} />
@@ -246,11 +295,8 @@ export default function ReportRescueScreen() {
 
             <View style={styles.sectionDivider} />
             <View style={styles.sectionHeading}>
-              <View style={styles.sectionNumber}><Text style={styles.sectionNumberText}>03</Text></View>
-              <View style={styles.sectionHeadingCopy}>
-                <Text style={styles.sectionTitle}>Add a photo</Text>
-                <Text style={styles.sectionHint}>Optional, but a clear photo can help the team assess the situation.</Text>
-              </View>
+              <Text style={styles.sectionTitle}>Add a photo</Text>
+              <Text style={styles.sectionHint}>Optional, but a clear photo can help the team assess the situation.</Text>
             </View>
             <View style={styles.photoActions}>
               <Pressable accessibilityRole="button" disabled={photoBusy || submitting} onPress={() => void choosePhoto(true)} style={[styles.photoButton, (photoBusy || submitting) && styles.buttonMuted]}>
@@ -275,17 +321,17 @@ export default function ReportRescueScreen() {
 
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
 
-            <Pressable accessibilityRole="button" disabled={submitting || photoBusy} onPress={() => void submit()} style={({ pressed }) => [styles.submitButton, pressed && styles.submitPressed, (submitting || photoBusy) && styles.submitDisabled]}>
+            <Pressable accessibilityRole="button" disabled={submitting || photoBusy || status === 'loading'} onPress={() => void submit()} style={({ pressed }) => [styles.submitButton, pressed && styles.submitPressed, (submitting || photoBusy) && styles.submitDisabled]}>
               {submitting || photoBusy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.submitText}>Send rescue report</Text>}
             </Pressable>
-            <Pressable accessibilityRole="button" disabled={submitting} onPress={() => router.back()} style={styles.cancelButton}>
+            <Pressable accessibilityRole="button" disabled={submitting} onPress={closeReport} style={styles.cancelButton}>
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
           </View>
           <Text style={styles.footer}>LAHIT Animal Welfare Group</Text>
         </ScrollView>
       </KeyboardAvoidingView>
-      <BottomNav active="report" />
+      {status === 'signedIn' ? <BottomNav active="report" /> : null}
     </SafeAreaView>
   );
 }
@@ -293,27 +339,18 @@ export default function ReportRescueScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
-  topBar: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  backButton: { minWidth: 78, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  backArrow: { marginTop: -2, color: colors.forest, fontSize: 25, lineHeight: 28 },
-  backText: { color: colors.forest, fontSize: 12, fontWeight: '800' },
-  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 32 },
+  content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 32 },
   contentWide: { maxWidth: 820, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 44 },
   heading: { marginBottom: 16 },
-  eyebrow: { color: colors.terracotta, fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
-  title: { marginTop: 7, color: colors.ink, fontSize: 27, lineHeight: 33, fontWeight: '900', letterSpacing: -0.8 },
-  subtitle: { marginTop: 7, color: colors.body, fontSize: 13, lineHeight: 19 },
   notice: { marginBottom: 14, padding: 14, borderWidth: 1, borderColor: '#ead3c5', borderRadius: 16, backgroundColor: '#fff8f2' },
   noticeTitle: { color: '#8d5239', fontSize: 12, fontWeight: '900' },
   noticeBody: { marginTop: 4, color: colors.body, fontSize: 11, lineHeight: 17 },
-  formCard: { padding: 20, borderWidth: 1, borderColor: colors.border, borderRadius: 23, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  formCard: { padding: 20, borderWidth: 1, borderColor: colors.border, borderRadius: workspace.cardRadius, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   requiredHint: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 21, marginBottom: 2 },
-  sectionNumber: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surfaceSoft },
-  sectionNumberText: { color: colors.forest, fontSize: 10, fontWeight: '900', letterSpacing: 0.3 },
-  sectionHeadingCopy: { flex: 1 },
-  sectionTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' },
-  sectionHint: { marginTop: 3, color: colors.muted, fontSize: 10, lineHeight: 15 },
+  sectionHeading: { marginTop: 16 },
+  reference: { marginTop: 16, color: colors.ink, fontSize: 14, fontWeight: '800' },
+  sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '900' },
+  sectionHint: { marginTop: 3, color: colors.muted, fontSize: 12, lineHeight: 18 },
   sectionDivider: { height: StyleSheet.hairlineWidth, marginTop: 21, backgroundColor: colors.border },
   label: { marginTop: 15, marginBottom: 7, color: colors.ink, fontSize: 11, fontWeight: '900' },
   optionalLabel: { color: colors.muted, fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
