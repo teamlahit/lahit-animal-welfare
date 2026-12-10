@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createClient, type PubSubClient } from '@ably/pubsub-device';
 import {
   ActivityIndicator,
   FlatList,
@@ -12,13 +13,14 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
 import { colors } from '../../components/theme';
 import { useSession } from '../../lib/session';
 
 type Message = { id: string; authorId: string; authorName: string; authorRole: string; text: string; createdAt: string };
 type MessageResponse = { success: boolean; data: Message[] };
+type ChatSubscription = { data: { channel: string; token: string } };
 
 function createUuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
@@ -40,6 +42,8 @@ export default function ChatThreadScreen() {
   const { apiFetch, status, user } = useSession();
   const listRef = useRef<FlatList<Message>>(null);
   const requestKey = useRef<{ text: string; key: string } | null>(null);
+  const lastMessageLoad = useRef(0);
+  const loadedThread = useRef('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
@@ -53,29 +57,85 @@ export default function ChatThreadScreen() {
       setLoading(false);
       return;
     }
+    const loadId = ++lastMessageLoad.current;
     if (!quiet) setLoading(true);
     try {
       const response = await apiFetch<MessageResponse>(`chat/threads/${threadId}/messages?limit=100`);
+      if (loadId !== lastMessageLoad.current) return;
+      loadedThread.current = threadId;
       setMessages(response.data || []);
       setError('');
     } catch (cause) {
-      if (!quiet || !messages.length) setError(cause instanceof Error ? cause.message : 'Could not load messages.');
+      if (loadId !== lastMessageLoad.current) return;
+      if (!quiet || loadedThread.current !== threadId) setError(cause instanceof Error ? cause.message : 'Could not load messages.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (loadId === lastMessageLoad.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [apiFetch, messages.length, threadId]);
+  }, [apiFetch, threadId]);
 
   useEffect(() => {
-    if (status === 'signedIn') void loadMessages();
     if (status === 'signedOut') router.replace('/login');
-  }, [loadMessages, router, status]);
+  }, [router, status]);
 
-  useEffect(() => {
-    if (status !== 'signedIn' || !threadId) return undefined;
-    const timer = setInterval(() => void loadMessages(true), 8000);
-    return () => clearInterval(timer);
-  }, [loadMessages, status, threadId]);
+  useFocusEffect(useCallback(() => {
+    if (status !== 'signedIn') return undefined;
+    if (loadedThread.current !== threadId) setMessages([]);
+    void loadMessages();
+    if (!threadId) return undefined;
+
+    let active = true;
+    let client: PubSubClient | undefined;
+    let subscriptionChannel: string | undefined;
+    let lastRefresh = Date.now();
+    const refresh = () => {
+      if (!active) return;
+      lastRefresh = Date.now();
+      void loadMessages(true);
+    };
+    const timer = setInterval(() => {
+      const attached = client?.connection.state === 'connected' && subscriptionChannel &&
+        client.channels.get(subscriptionChannel).state === 'attached';
+      if (!attached || Date.now() - lastRefresh >= 30000) refresh();
+    }, 8000);
+
+    const requestSubscription = () => apiFetch<ChatSubscription>(`chat/threads/${threadId}/subscription`);
+    void (async () => {
+      try {
+        const { data } = await requestSubscription();
+        if (!active) return;
+        subscriptionChannel = data.channel;
+        let initialToken = data.token;
+        client = createClient({
+          authCallback: (_params, callback) => {
+            if (initialToken) {
+              callback(null, initialToken);
+              initialToken = '';
+              return;
+            }
+            void requestSubscription().then(
+              ({ data: renewed }) => callback(null, renewed.token),
+              () => callback('Live chat authorization failed', null),
+            );
+          },
+        });
+        const channel = client.channels.get(data.channel);
+        channel.on('attached', refresh);
+        await channel.subscribe('message-added', refresh);
+      } catch {
+        client?.close();
+      }
+    })();
+
+    return () => {
+      active = false;
+      lastMessageLoad.current += 1;
+      clearInterval(timer);
+      client?.close();
+    };
+  }, [apiFetch, loadMessages, status, threadId]));
 
   async function sendMessage() {
     const text = draft.trim();

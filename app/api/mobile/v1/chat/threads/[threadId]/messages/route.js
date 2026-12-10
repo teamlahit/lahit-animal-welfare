@@ -3,17 +3,11 @@ import connectDB from '@/lib/mongodb';
 import MobileChatMessage from '@/models/MobileChatMessage';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
+import { canReadChatThread } from '@/lib/mobile-chat';
+import { publishChatUpdate } from '@/lib/mobile-chat-realtime';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-
-function isStaff(user) {
-  return user.role === 'admin' || user.role === 'editor';
-}
-
-function authorized(threadId, user) {
-  return threadId === 'team' || (threadId === 'staff' && isStaff(user));
-}
 
 function publicMessage(message) {
   return {
@@ -42,7 +36,7 @@ export async function GET(request, { params }) {
     if (!auth) return mobileUnauthorized();
     const { threadId } = await params;
     if (!['team', 'staff'].includes(threadId)) return mobileError('not_found', 'Chat thread not found.', 404);
-    if (!authorized(threadId, auth.user)) return mobileError('forbidden', 'This chat is only available to staff.', 403);
+    if (!canReadChatThread(threadId, auth.user)) return mobileError('forbidden', 'This chat is only available to staff.', 403);
 
     const rawLimit = new URL(request.url).searchParams.get('limit');
     const limit = rawLimit === null ? 50 : Number(rawLimit);
@@ -66,7 +60,7 @@ export async function POST(request, { params }) {
     if (!auth) return mobileUnauthorized();
     const { threadId } = await params;
     if (!['team', 'staff'].includes(threadId)) return mobileError('not_found', 'Chat thread not found.', 404);
-    if (!authorized(threadId, auth.user)) return mobileError('forbidden', 'This chat is only available to staff.', 403);
+    if (!canReadChatThread(threadId, auth.user)) return mobileError('forbidden', 'This chat is only available to staff.', 403);
 
     const body = await request.json().catch(() => null);
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
@@ -83,8 +77,9 @@ export async function POST(request, { params }) {
     await MobileChatMessage.init();
     const payloadHash = createHash('sha256').update(text).digest('hex');
     let message;
+    let inserted = false;
     try {
-      message = await MobileChatMessage.findOneAndUpdate(
+      const result = await MobileChatMessage.findOneAndUpdate(
         { threadId, authorUserId: auth.user._id, idempotencyKey },
         {
           $setOnInsert: {
@@ -97,8 +92,10 @@ export async function POST(request, { params }) {
             text,
           },
         },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: 'after', runValidators: true, includeResultMetadata: true },
       ).lean();
+      message = result.value;
+      inserted = result.lastErrorObject?.updatedExisting === false;
     } catch (error) {
       if (error?.code !== 11000) throw error;
       message = await MobileChatMessage.findOne({ threadId, authorUserId: auth.user._id, idempotencyKey }).lean();
@@ -107,6 +104,7 @@ export async function POST(request, { params }) {
     if (message.payloadHash !== payloadHash) {
       return mobileError('idempotency_conflict', 'This Idempotency-Key was already used for another message.', 409);
     }
+    if (inserted) await publishChatUpdate(threadId);
     return mobileJson({ success: true, data: publicMessage(message) }, 201);
   } catch {
     return mobileServerError();

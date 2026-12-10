@@ -514,6 +514,36 @@ paths:
       responses:
         '200': { description: Volunteers see the shared team channel; admins and editors also see staff coordination }
         '401': { description: Missing or expired access token }
+  /chat/threads/{threadId}/subscription:
+    get:
+      operationId: createMobileChatSubscription
+      summary: Authorize live updates for one chat thread in staging
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: threadId
+          required: true
+          schema: { type: string, enum: [team, staff] }
+      responses:
+        '200':
+          description: An Ably channel and a short-lived token with subscribe permission only
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    required: [channel, token]
+                    properties:
+                      channel: { type: string }
+                      token: { type: string }
+        '401': { description: Missing or expired access token }
+        '403': { description: Staff channel is limited to admins and editors }
+        '404': { description: Chat thread not found }
+        '503': { description: Live chat delivery is unavailable; poll the messages endpoint }
   /chat/threads/{threadId}/messages:
     get:
       operationId: listMobileChatMessages
@@ -535,7 +565,7 @@ paths:
     post:
       operationId: sendMobileChatMessage
       summary: Add a message to an authorized chat thread
-      description: Messages are persisted over HTTPS and the app polls for new messages. Reporter phone numbers and email addresses are rejected. WebSockets and case threads are future work.
+      description: Messages are persisted over HTTPS. In configured staging environments, the server can notify authorized subscribers after saving a new message. Clients fetch the message text over HTTPS, with polling available when live delivery is unavailable. Reporter phone numbers and email addresses are rejected.
       security: [{ bearerAuth: [] }]
       parameters:
         - in: path
