@@ -24,6 +24,8 @@ const [{ default: User }, { default: Volunteer }, { default: RescueReport }] = a
 
 const accounts = [
   { name: 'Staging Admin', email: 'admin@lahit-mobile.test', role: 'admin' },
+  { name: 'Staging Co-admin', email: 'co-admin@lahit-mobile.test', role: 'editor', mobileCapabilities: ['cases:dispatch', 'volunteers:manage'] },
+  { name: 'Staging Limited Co-admin', email: 'limited-co-admin@lahit-mobile.test', role: 'editor', mobileCapabilities: ['volunteers:manage'] },
   { name: 'Staging Volunteer One', email: 'volunteer-one@lahit-mobile.test', role: 'volunteer' },
   { name: 'Staging Volunteer Two', email: 'volunteer-two@lahit-mobile.test', role: 'volunteer' },
 ];
@@ -63,9 +65,13 @@ try {
 
   await mongoose.connection.transaction(async (session) => {
     for (const account of accounts) {
+      const { mobileCapabilities, ...accountFields } = account;
       await User.updateOne(
         { email: account.email },
-        { $setOnInsert: { ...account, password: passwordHash } },
+        {
+          $setOnInsert: { ...accountFields, password: passwordHash },
+          ...(mobileCapabilities ? { $set: { mobileCapabilities } } : {}),
+        },
         { upsert: true, runValidators: true, session },
       );
 
@@ -88,29 +94,24 @@ try {
       }
     }
 
-    const volunteerOne = await User.findOne({ email: 'volunteer-one@lahit-mobile.test' })
-      .select('_id')
-      .session(session);
-
     for (const report of reports) {
-      const { assignedVolunteerEmail, ...reportFields } = report;
+      const { assignedVolunteerEmail: _legacyAssignedVolunteerEmail, ...reportFields } = report;
       await RescueReport.updateOne(
         { _id: report._id },
         {
           $setOnInsert: reportFields,
-          $set: {
-            assignedVolunteerId: assignedVolunteerEmail ? volunteerOne?._id ?? null : null,
-          },
+          $set: { assignedVolunteerId: null, assignment: null },
         },
         { upsert: true, runValidators: true, session },
       );
     }
   });
 
-  console.log(`Staging fixtures ready in ${databaseName}: one admin, two volunteers, and two synthetic reports.`);
+  console.log(`Staging fixtures ready in ${databaseName}: one admin, two co-admins, two volunteers, and two synthetic reports.`);
   console.log('Seeded account passwords are set only when the accounts are first created.');
 } catch (error) {
-  console.error(`Staging seed failed: ${error.name}`);
+  const message = String(error?.message || 'Unknown database error').replace(/mongodb(?:\+srv)?:\/\/\S+/gi, '[redacted database URI]');
+  console.error(`Staging seed failed: ${error.name}: ${message}`);
   process.exitCode = 1;
 } finally {
   await mongoose.disconnect();

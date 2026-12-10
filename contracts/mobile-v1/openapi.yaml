@@ -106,10 +106,105 @@ paths:
                   success: { type: boolean, const: true }
                   data: { $ref: '#/components/schemas/MobileUser' }
         '401': { description: Missing or expired access token }
+  /uploads/sign:
+    post:
+      operationId: signMobileEvidenceUpload
+      summary: Reserve one private staging evidence upload
+      description: Available only when mobile uploads are enabled for the isolated staging deployment. The server returns a short-lived Cloudinary upload signature scoped to this account and purpose.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [purpose, draftId]
+                  properties:
+                    purpose: { type: string, const: report_evidence }
+                    draftId: { type: string, format: uuid }
+                - type: object
+                  required: [purpose, reportId]
+                  properties:
+                    purpose: { type: string, const: case_update }
+                    reportId: { type: string }
+      responses:
+        '200':
+          description: A signed upload reservation, valid for the staging evidence namespace
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [uploadId, uploadUrl, fields, maxBytes]
+                    properties:
+                      uploadId: { type: string, format: uuid }
+                      uploadUrl: { type: string, format: uri, description: Signed upload endpoint; do not persist. }
+                      fields: { type: object, additionalProperties: { type: string } }
+                      maxBytes: { type: integer, const: 8388608 }
+        '401': { description: Missing or expired access token }
+        '403': { description: Role does not permit this upload }
+        '429': { description: Upload reservation rate limit reached }
+        '503': { description: Staging evidence uploads are disabled or unconfigured }
+  /uploads/complete:
+    post:
+      operationId: completeMobileEvidenceUpload
+      summary: Verify an uploaded private image before it can be attached
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uploadId, providerAssetId]
+              properties:
+                uploadId: { type: string, format: uuid }
+                providerAssetId: { type: string, description: Cloudinary public_id returned by the direct upload. }
+      responses:
+        '200': { description: Upload verified; it can be attached once to a report or update. }
+        '401': { description: Missing or expired access token }
+        '404': { description: Reservation or uploaded image not found }
+        '409': { description: Upload does not match the reservation or has expired }
+        '422': { description: File is not an allowed private image or exceeds 8 MB }
+        '502': { description: Cloudinary could not verify the upload }
+  /uploads/{assetId}:
+    get:
+      operationId: getMobileEvidenceUrl
+      summary: Get a short-lived private URL for evidence visible to the current user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Private image URL valid for 10 minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: object
+                    required: [assetId, url, expiresIn]
+                    properties:
+                      assetId: { type: string, format: uuid }
+                      url: { type: string, format: uri }
+                      expiresIn: { type: integer, const: 600 }
+        '401': { description: Missing or expired access token }
+        '404': { description: Evidence is outside the user's case access scope }
   /reports:
     get:
       operationId: listMobileReports
-      summary: List the staff inbox or the volunteer's assigned reports
+      summary: List the staff inbox, shared open cases, or reports submitted by the volunteer
       security: [{ bearerAuth: [] }]
       parameters:
         - in: query
@@ -120,8 +215,12 @@ paths:
           schema: { type: string }
         - in: query
           name: status
-          description: Comma-separated report statuses.
-          schema: { type: string }
+          description: Filter by open, closed, all, or a legacy status value.
+          schema: { type: string, enum: [open, closed, all, new, reviewing, dispatched, resolved, dismissed, duplicate] }
+        - in: query
+          name: view
+          description: Volunteer-only view; open is the default. No cases are assigned to individual volunteers.
+          schema: { type: string, enum: [open, submitted], default: open }
       responses:
         '200':
           description: Role-scoped report page
@@ -141,6 +240,52 @@ paths:
                     properties:
                       nextCursor: { type: [string, 'null'] }
         '401': { description: Missing or expired access token }
+    post:
+      operationId: createMobileReport
+      summary: Submit a rescue report from the signed-in app user
+      description: Creates one case. A retry with the same Idempotency-Key returns the original result.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [animalType, location, description, reporterName, phone]
+              properties:
+                animalType: { type: string, enum: [Dog, Cat, Cow, Bird, Other] }
+                location: { type: string, minLength: 3, maxLength: 500 }
+                description: { type: string, minLength: 5, maxLength: 5000 }
+                locationCoordinates: { $ref: '#/components/schemas/GeoPoint' }
+                reporterName: { type: string, minLength: 1, maxLength: 160 }
+                reporterEmail: { type: string, format: email, maxLength: 254 }
+                phone: { type: string, minLength: 5, maxLength: 40 }
+                draftId: { type: string, format: uuid }
+                assetIds:
+                  type: array
+                  maxItems: 3
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Created case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportResponse' }
+        '200':
+          description: The same case returned for an idempotent retry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportResponse' }
+        '400': { description: Invalid request or idempotency key }
+        '401': { description: Missing or expired access token }
+        '403': { description: Account cannot submit reports }
+        '409': { description: Idempotency key was reused with different input }
+        '422': { description: Field validation failed }
   /reports/{id}:
     get:
       operationId: getMobileReport
@@ -164,6 +309,260 @@ paths:
                   data: { $ref: '#/components/schemas/Report' }
         '401': { description: Missing or expired access token }
         '404': { description: Report not found or outside the user's scope }
+  /reports/{id}/activity:
+    get:
+      operationId: listMobileReportActivity
+      summary: List activity visible to the signed-in role
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: Role-scoped activity page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, page]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CaseActivity' }
+                  page:
+                    type: object
+                    required: [nextCursor]
+                    properties:
+                      nextCursor: { type: [string, 'null'] }
+        '401': { description: Missing or expired access token }
+        '404': { description: Report not found or outside the user's scope }
+  /reports/{id}/actions:
+    post:
+      operationId: applyMobileReportAction
+      summary: Close a case with the latest revision
+      description: Only admins and co-admins with cases:dispatch can close an open case. The app exposes open and closed states while preserving legacy status values in storage.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, expectedRevision]
+              properties:
+                action:
+                  type: string
+                  enum: [close]
+                expectedRevision: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Updated case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportResponse' }
+        '400': { description: Invalid action or missing action fields }
+        '401': { description: Missing or expired access token }
+        '403': { description: Only admins and co-admins with cases:dispatch can close cases }
+        '404': { description: Report or referenced volunteer is not available }
+        '409': { description: Stale revision or invalid case transition }
+        '422': { description: Field validation failed }
+  /reports/{id}/updates:
+    post:
+      operationId: addMobileReportUpdate
+      summary: Add an authorized progress note, milestone, or evidence
+      description: Any active volunteer or authorized staff member can update any open case. A retry with the same Idempotency-Key returns the original result.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedRevision]
+              properties:
+                expectedRevision: { type: integer, minimum: 0 }
+                note: { type: string, maxLength: 5000 }
+                milestone:
+                  type: string
+                  enum: [on_scene, in_care, treatment_update, transport, other]
+                assetIds:
+                  type: array
+                  maxItems: 3
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Activity entry created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, report]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/CaseActivity' }
+                  report: { $ref: '#/components/schemas/Report' }
+        '200':
+          description: The same activity returned for an idempotent retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, report]
+                properties:
+                  success: { type: boolean, const: true }
+                  data: { $ref: '#/components/schemas/CaseActivity' }
+                  report: { $ref: '#/components/schemas/Report' }
+        '400': { description: Invalid update or idempotency key }
+        '401': { description: Missing or expired access token }
+        '403': { description: Role does not permit this update }
+        '404': { description: Report not found or outside the user's scope }
+        '409': { description: Stale revision or conflicting idempotency key }
+        '422': { description: Field validation failed }
+  /volunteers:
+    get:
+      operationId: listMobileVolunteers
+      summary: List eligible volunteers or applications for staff
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: view
+          schema: { type: string, enum: [eligible, applications], default: eligible }
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending, contacted, approved, rejected] }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: Staff-only volunteer page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, page]
+                properties:
+                  success: { type: boolean, const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/VolunteerSummary' }
+                  page:
+                    type: object
+                    required: [nextCursor]
+                    properties:
+                      nextCursor: { type: [string, 'null'] }
+        '401': { description: Missing or expired access token }
+        '403': { description: Staff role required }
+  /volunteers/{id}/actions:
+    post:
+      operationId: applyMobileVolunteerAction
+      summary: Approve, re-invite, deactivate, or restore a volunteer
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [approve, resend_invite, deactivate, restore] }
+      responses:
+        '200': { description: Volunteer action completed }
+        '201': { description: Volunteer approved and setup invitation created }
+        '401': { description: Missing or expired access token }
+        '403': { description: Staff role required }
+        '404': { description: Volunteer application not found }
+        '409': { description: Volunteer state changed or action is not valid }
+        '502': { description: Invitation delivery failed and can be retried }
+  /chat/threads:
+    get:
+      operationId: listMobileChatThreads
+      summary: List the team channel and staff channel available to the current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Volunteers see the shared team channel; admins and editors also see staff coordination }
+        '401': { description: Missing or expired access token }
+  /chat/threads/{threadId}/messages:
+    get:
+      operationId: listMobileChatMessages
+      summary: Read persisted messages in an authorized chat thread
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: threadId
+          required: true
+          schema: { type: string, enum: [team, staff] }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Chronologically ordered messages }
+        '401': { description: Missing or expired access token }
+        '403': { description: Staff channel is limited to admins and editors }
+        '404': { description: Chat thread not found }
+    post:
+      operationId: sendMobileChatMessage
+      summary: Add a message to an authorized chat thread
+      description: Messages are persisted over HTTPS and the app polls for new messages. Reporter phone numbers and email addresses are rejected. WebSockets and case threads are future work.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: threadId
+          required: true
+          schema: { type: string, enum: [team, staff] }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201': { description: Message created or replayed from an idempotent retry }
+        '400': { description: Invalid request or idempotency key }
+        '401': { description: Missing or expired access token }
+        '403': { description: Staff channel is limited to admins and editors }
+        '404': { description: Chat thread not found }
+        '409': { description: Idempotency key reused for different message text }
+        '422': { description: Message is empty, too long, or contains contact details }
 components:
   securitySchemes:
     bearerAuth:
@@ -194,19 +593,121 @@ components:
         user: { $ref: '#/components/schemas/MobileUser' }
     Report:
       type: object
-      required: [id, animalType, status, location, description, createdAt, updatedAt]
+      required: [id, animalType, status, location, description, revision, allowedActions, createdAt, updatedAt]
       properties:
         id: { type: string }
         animalType: { type: string }
-        status: { type: string }
+        status: { type: string, enum: [new, reviewing, dispatched, resolved, dismissed, duplicate] }
         location: { type: string }
         description: { type: string }
+        locationCoordinates: { $ref: '#/components/schemas/GeoPoint' }
+        revision: { type: integer, minimum: 0 }
+        evidenceAssetIds:
+          type: array
+          description: Returned only to staff, the submitting volunteer, or active volunteers while the case is open.
+          items: { type: string, format: uuid }
+        evidenceImages:
+          type: array
+          description: Short-lived private image URLs; only included when the role can view the underlying evidence.
+          items: { $ref: '#/components/schemas/EvidenceImage' }
+        duplicateOf: { type: [string, 'null'] }
+        allowedActions:
+          type: array
+          items:
+            type: string
+            enum: [add_update, close]
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         reporter:
           type: object
-          description: Returned only to staff roles.
+          description: Staff see contact details; active volunteers see name and phone while the case is open. Volunteer contact access ends at closure.
           properties:
             name: { type: string }
             email: { type: string, format: email }
             phone: { type: string }
+    ReportResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data: { $ref: '#/components/schemas/Report' }
+    GeoPoint:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { type: string, const: Point }
+        coordinates:
+          type: array
+          description: GeoJSON order is longitude then latitude.
+          prefixItems:
+            - { type: number, minimum: -180, maximum: 180 }
+            - { type: number, minimum: -90, maximum: 90 }
+          minItems: 2
+          maxItems: 2
+    CaseActivity:
+      type: object
+      required: [id, type, createdAt]
+      properties:
+        id: { type: string }
+        type:
+          type: string
+          enum: [report_created, review_started, note_added, milestone_added, resolved, dismissed, duplicate_marked, duplicate_linked]
+        actorName: { type: string }
+        note: { type: string, description: Visible to staff and volunteers who can read the open case. }
+        milestone: { type: string }
+        assetIds:
+          type: array
+          items: { type: string }
+        evidenceImages:
+          type: array
+          description: Short-lived private image URLs, only for staff and volunteers who can read the open case.
+          items: { $ref: '#/components/schemas/EvidenceImage' }
+        createdAt: { type: string, format: date-time }
+    ChatMessage:
+      type: object
+      required: [id, authorId, authorName, authorRole, text, createdAt]
+      properties:
+        id: { type: string }
+        authorId: { type: string }
+        authorName: { type: string }
+        authorRole: { type: string, enum: [admin, editor, volunteer] }
+        text: { type: string, maxLength: 2000 }
+        createdAt: { type: string, format: date-time }
+    EvidenceImage:
+      type: object
+      required: [id, url, expiresIn]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+        expiresIn: { type: integer, const: 600 }
+    VolunteerSummary:
+      type: object
+      required: [id, name, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string }
+        location: { type: string }
+        interests:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [pending, contacted, approved, rejected] }
+        accountActive: { type: boolean, description: Whether the linked volunteer account can sign in. }
+        userId: { type: [string, 'null'] }
+    ErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string }
+            fieldErrors:
+              type: object
+              additionalProperties: { type: string }
+            currentRevision: { type: integer }

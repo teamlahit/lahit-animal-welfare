@@ -3,29 +3,11 @@ import connectDB from '@/lib/mongodb';
 import RescueReport from '@/models/RescueReport';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
+import { canReadMobileReport, toMobileReport } from '@/lib/mobile-case-view';
+import { evidenceImagesForAssets } from '@/lib/mobile-evidence';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-
-function toReportDetail(report, user) {
-  const data = {
-    id: report._id.toString(),
-    animalType: report.animalType,
-    status: report.status,
-    location: report.location,
-    description: report.description,
-    createdAt: report.createdAt,
-    updatedAt: report.updatedAt,
-  };
-  if (user.role === 'admin' || user.role === 'editor') {
-    data.reporter = {
-      name: report.reporterName,
-      email: report.reporterEmail || '',
-      phone: report.phone,
-    };
-  }
-  return data;
-}
 
 export async function GET(request, { params }) {
   try {
@@ -35,13 +17,13 @@ export async function GET(request, { params }) {
     if (!mongoose.isValidObjectId(id)) return mobileError('not_found', 'Report not found.', 404);
 
     await connectDB();
-    const query = { _id: id };
-    if (auth.user.role === 'volunteer') query.assignedVolunteerId = auth.user._id;
-    const report = await RescueReport.findOne(query)
-      .select('_id animalType status location description createdAt updatedAt reporterName reporterEmail phone')
+    const report = await RescueReport.findById(id)
+      .select('_id source submittedByUserId animalType status location locationCoordinates description revision duplicateOf evidenceAssetIds createdAt updatedAt reporterName reporterEmail phone')
       .lean();
-    if (!report) return mobileError('not_found', 'Report not found.', 404);
-    return mobileJson({ success: true, data: toReportDetail(report, auth.user) });
+    if (!report || !canReadMobileReport(report, auth.user)) return mobileError('not_found', 'Report not found.', 404);
+    const data = toMobileReport(report, { ...auth.user.toObject(), surface: 'mobile' });
+    if (data.evidenceAssetIds?.length) data.evidenceImages = await evidenceImagesForAssets(data.evidenceAssetIds);
+    return mobileJson({ success: true, data });
   } catch {
     return mobileServerError();
   }

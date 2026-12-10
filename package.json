@@ -8,6 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "mobile:staging:seed": "node --env-file=.env.mobile-staging scripts/mobile-staging-seed.mjs",
+    "mobile:staging:e2e": "node --env-file=.env.mobile-staging scripts/mobile-staging-e2e.mjs",
     "seed": "node scripts/seed.mjs",
     "migrate:images": "node scripts/migrate-images-to-cloudinary.mjs"
   },

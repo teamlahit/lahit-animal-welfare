@@ -3,6 +3,7 @@ import connectDB from '@/lib/mongodb';
 import RescueReport from '@/models/RescueReport';
 import { requireCandidate, candidateUnauthorized } from '@/lib/candidate-api';
 import { uploadImageSource } from '@/lib/cloudinary';
+import { CaseWorkflowError, createRescueCase } from '@/lib/case-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,7 @@ export async function POST(request) {
     const uploadedImage = body.image
       ? await uploadImageSource(body.image, { folder: 'lahit/rescue-reports' })
       : null;
-    const report = await RescueReport.create({
+    const result = await createRescueCase({
       reporterName: session.user.name || 'LAHIT volunteer',
       reporterEmail: session.user.email.toLowerCase(),
       phone: body.phone.trim(),
@@ -48,9 +49,13 @@ export async function POST(request) {
       location: body.location.trim(),
       description: body.description.trim(),
       image: uploadedImage?.secure_url || '',
-    });
+    }, { actor: { ...session.user, surface: 'web' }, source: 'candidate' });
+    const report = result.report;
     return NextResponse.json({ success: true, data: report }, { status: 201 });
   } catch (error) {
+    if (error instanceof CaseWorkflowError) {
+      return NextResponse.json({ success: false, error: error.message, code: error.code, ...error.details }, { status: error.status });
+    }
     return NextResponse.json({ success: false, error: error.message || 'Could not submit rescue report' }, { status: 500 });
   }
 }

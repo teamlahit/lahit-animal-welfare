@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Volunteer from '@/models/Volunteer';
+import User from '@/models/User';
 import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
 import { apiErrorResponse } from '@/lib/api-error';
 
@@ -22,6 +23,27 @@ export async function GET(request) {
       return NextResponse.json({ success: true, data: { pendingCount } }, {
         headers: { 'Cache-Control': 'no-store, must-revalidate' },
       });
+    }
+    if (new URL(request.url).searchParams.get('eligible') === 'true') {
+      const applications = await Volunteer.find({ status: 'approved' }).sort({ name: 1 }).lean();
+      const emails = applications.map((volunteer) => volunteer.email);
+      const users = await User.find({ role: 'volunteer', isActive: { $ne: false }, email: { $in: emails } })
+        .select('_id name email')
+        .lean();
+      const usersByEmail = new Map(users.map((user) => [user.email.toLowerCase(), user]));
+      return NextResponse.json({
+        success: true,
+        data: applications.flatMap((volunteer) => {
+          const user = usersByEmail.get(volunteer.email.toLowerCase());
+          return user ? [{
+            id: volunteer._id,
+            userId: user._id,
+            name: user.name || volunteer.name,
+            email: user.email,
+            location: volunteer.location,
+          }] : [];
+        }),
+      }, { headers: { 'Cache-Control': 'no-store' } });
     }
     const volunteers = await Volunteer.find().sort({ createdAt: -1 }).lean();
     return NextResponse.json({ success: true, data: volunteers });
