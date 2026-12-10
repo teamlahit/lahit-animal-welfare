@@ -48,8 +48,6 @@ export default function RescueReportsPage() {
   const [error, setError] = useState('');
   const [activeReport, setActiveReport] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [eligibleVolunteers, setEligibleVolunteers] = useState([]);
-  const [assignmentSelections, setAssignmentSelections] = useState({});
   const [activity, setActivity] = useState([]);
   const [activityLoading, setActivityLoading] = useState(false);
   const [canonicalReportId, setCanonicalReportId] = useState('');
@@ -63,10 +61,6 @@ export default function RescueReportsPage() {
       .then((data) => data.success ? setReports(data.data) : setError(data.error || 'Could not load reports'))
       .catch(() => setError('Could not load reports'))
       .finally(() => setLoading(false));
-    fetch('/api/volunteers?eligible=true', { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => data.success ? setEligibleVolunteers(data.data || []) : null)
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -118,61 +112,6 @@ export default function RescueReportsPage() {
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
   }, [filter, reports, search]);
-
-  function currentAssigneeId(report) {
-    const id = report.assignment?.volunteerUserId || report.assignedVolunteerId;
-    return id ? String(id) : '';
-  }
-
-  function currentAssigneeName(report) {
-    const id = currentAssigneeId(report);
-    return eligibleVolunteers.find((volunteer) => String(volunteer.userId) === id)?.name || 'Volunteer account';
-  }
-
-  async function assignReport(report) {
-    const selectedId = assignmentSelections[report._id] || '';
-    if (!selectedId) {
-      setError('Choose an approved volunteer first.');
-      return;
-    }
-    const currentId = currentAssigneeId(report);
-    if (selectedId === currentId) return;
-    setProcessing(report._id);
-    setError('');
-    try {
-      const response = await fetch(`/api/rescue-reports/${report._id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: currentId ? 'reassign' : 'assign',
-          expectedRevision: report.revision ?? 0,
-          volunteerUserId: selectedId,
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        setError(result.error || 'Could not assign this case. Refresh and try again.');
-        if (response.status === 409) {
-          const latest = await fetch('/api/rescue-reports', { cache: 'no-store' }).then((res) => res.json());
-          if (latest.success) setReports(latest.data);
-        }
-        return;
-      }
-      setReports((current) => current.map((item) => item._id === report._id ? result.data : item));
-      setAssignmentSelections((current) => ({ ...current, [report._id]: '' }));
-      window.dispatchEvent(new Event('rescue-reports-changed'));
-      if (activeReport?._id === report._id) {
-        setActivityLoading(true);
-        const log = await fetch(`/api/rescue-reports/${report._id}/activity`, { cache: 'no-store' }).then((res) => res.json());
-        setActivity(log.success ? log.data : []);
-        setActivityLoading(false);
-      }
-    } catch {
-      setError('Could not assign this case. Check your connection and try again.');
-    } finally {
-      setProcessing(null);
-    }
-  }
 
   function openReport(report) {
     setActiveReport(report);
@@ -336,8 +275,6 @@ export default function RescueReportsPage() {
           {visibleReports.map((report) => {
             const nextStatuses = statusTransitions[report.status] || [];
             const isProcessing = processing === report._id;
-            const assignedId = currentAssigneeId(report);
-            const assignedName = assignedId ? currentAssigneeName(report) : '';
             const reportImage = report.evidenceImages?.[0]?.url || report.image;
             return (
               <article key={report._id} className={`rounded-xl border bg-white p-4 shadow-sm sm:p-5 ${report.status === 'new' ? 'border-l-4 border-l-red-600 border-y-red-200 border-r-red-200' : 'border-primary/10'}`}>
@@ -360,9 +297,6 @@ export default function RescueReportsPage() {
                   <span className="mt-3 grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px] sm:items-start">
                     <span className="min-w-0">
                       <span className="block whitespace-pre-line break-words text-sm leading-relaxed text-primary/75">{report.description}</span>
-                      <span className="mt-2 block text-xs font-semibold text-primary/60">
-                        {assignedId ? `Assigned to ${assignedName}${report.assignment?.status ? ` · ${report.assignment.status}` : ' · existing assignment'}` : 'Not assigned'}
-                      </span>
                       <span className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-primary/60">
                         <span className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />{report.location}</span>
                         <span className="flex items-start gap-2"><UserRound className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />{report.reporterName}</span>
@@ -408,39 +342,6 @@ export default function RescueReportsPage() {
                     <Trash2 className="h-4 w-4" /> Delete
                   </button>
                 </div>
-
-                {activeStatuses.includes(report.status) && (
-                  <div className="mt-3 flex flex-col gap-2 rounded-lg bg-primary/[0.035] p-3 sm:flex-row sm:items-center">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-primary/45">Case assignment</p>
-                      <p className="mt-1 text-xs font-semibold text-primary/75">{assignedId ? `Currently with ${assignedName}` : 'Choose an approved volunteer to offer this case to.'}</p>
-                    </div>
-                    <label className="sr-only" htmlFor={`assignee-${report._id}`}>Choose volunteer for this case</label>
-                    <select
-                      id={`assignee-${report._id}`}
-                      value={assignmentSelections[report._id] ?? assignedId}
-                      onChange={(event) => setAssignmentSelections((current) => ({ ...current, [report._id]: event.target.value }))}
-                      disabled={isProcessing || eligibleVolunteers.length === 0}
-                      className="select select-bordered select-sm h-10 min-h-10 w-full rounded-lg bg-white text-sm sm:w-52"
-                    >
-                      <option value="">{eligibleVolunteers.length ? 'Select volunteer…' : 'No approved volunteers'}</option>
-                      {assignedId && !eligibleVolunteers.some((volunteer) => String(volunteer.userId) === assignedId) && (
-                        <option value={assignedId}>{assignedName} · current</option>
-                      )}
-                      {eligibleVolunteers.map((volunteer) => (
-                        <option key={volunteer.userId} value={String(volunteer.userId)}>{volunteer.name}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => assignReport(report)}
-                      disabled={isProcessing || !assignmentSelections[report._id] || assignmentSelections[report._id] === assignedId}
-                      className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-xs font-bold text-white hover:bg-[#164a36] disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      {isProcessing ? 'Saving…' : assignedId ? 'Reassign' : 'Assign case'}
-                    </button>
-                  </div>
-                )}
               </article>
             );
           })}
@@ -515,15 +416,6 @@ export default function RescueReportsPage() {
                     </div>
                   )}
                 </dl>
-              </section>
-
-              <section className="mt-6" aria-labelledby="rescue-assignment-heading">
-                <h3 id="rescue-assignment-heading" className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary/45">Case assignment</h3>
-                <p className="mt-2 rounded-xl bg-primary/[0.035] px-4 py-3 text-sm font-semibold text-primary/75">
-                  {currentAssigneeId(selectedReport)
-                    ? `Currently assigned to ${currentAssigneeName(selectedReport)}${selectedReport.assignment?.status ? ` · ${selectedReport.assignment.status}` : ' · existing assignment'}`
-                    : 'This case has not been assigned.'}
-                </p>
               </section>
 
               <section className="mt-6" aria-labelledby="rescue-activity-heading">
