@@ -48,6 +48,10 @@ export default function RescueReportsPage() {
   const [error, setError] = useState('');
   const [activeReport, setActiveReport] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [activity, setActivity] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [canonicalReportId, setCanonicalReportId] = useState('');
+  const [duplicateReason, setDuplicateReason] = useState('');
   const detailDialogRef = useRef(null);
   const deleteDialogRef = useRef(null);
 
@@ -109,22 +113,81 @@ export default function RescueReportsPage() {
       });
   }, [filter, reports, search]);
 
+  function openReport(report) {
+    setActiveReport(report);
+    setActivity([]);
+    setActivityLoading(true);
+    fetch(`/api/rescue-reports/${report._id}/activity`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => setActivity(data.success ? data.data : []))
+      .catch(() => setActivity([]))
+      .finally(() => setActivityLoading(false));
+  }
+
   async function updateStatus(id, status) {
     setProcessing(id);
     setError('');
     try {
+      const current = reports.find((report) => report._id === id);
       const response = await fetch(`/api/rescue-reports/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, expectedRevision: current?.revision ?? 0 }),
       });
       const data = await response.json();
       if (data.success) {
         setReports((current) => current.map((report) => report._id === id ? data.data : report));
         window.dispatchEvent(new Event('rescue-reports-changed'));
-      } else setError(data.error || 'Could not update report');
+      } else {
+        setError(data.error || 'Could not update report');
+        if (response.status === 409) {
+          const latest = await fetch('/api/rescue-reports', { cache: 'no-store' }).then((res) => res.json());
+          if (latest.success) setReports(latest.data);
+        }
+      }
     } catch {
       setError('Could not update report');
+    } finally {
+      setProcessing(null);
+    }
+  }
+
+  async function linkDuplicate(report) {
+    if (!canonicalReportId || duplicateReason.trim().length < 3) {
+      setError('Choose the original case and add a short reason before linking.');
+      return;
+    }
+    setProcessing(report._id);
+    setError('');
+    try {
+      const response = await fetch(`/api/rescue-reports/${report._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'link_duplicate',
+          expectedRevision: report.revision ?? 0,
+          canonicalReportId,
+          reason: duplicateReason.trim(),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        setError(result.error || 'Could not link this duplicate. Refresh and try again.');
+        if (response.status === 409) {
+          const latest = await fetch('/api/rescue-reports', { cache: 'no-store' }).then((res) => res.json());
+          if (latest.success) setReports(latest.data);
+        }
+        return;
+      }
+      setReports((current) => current.map((item) => item._id === report._id ? result.data : item));
+      setActiveReport(result.data);
+      setCanonicalReportId('');
+      setDuplicateReason('');
+      window.dispatchEvent(new Event('rescue-reports-changed'));
+      const log = await fetch(`/api/rescue-reports/${report._id}/activity`, { cache: 'no-store' }).then((res) => res.json());
+      setActivity(log.success ? log.data : []);
+    } catch {
+      setError('Could not link this duplicate. Check your connection and try again.');
     } finally {
       setProcessing(null);
     }
@@ -212,11 +275,12 @@ export default function RescueReportsPage() {
           {visibleReports.map((report) => {
             const nextStatuses = statusTransitions[report.status] || [];
             const isProcessing = processing === report._id;
+            const reportImage = report.evidenceImages?.[0]?.url || report.image;
             return (
               <article key={report._id} className={`rounded-xl border bg-white p-4 shadow-sm sm:p-5 ${report.status === 'new' ? 'border-l-4 border-l-red-600 border-y-red-200 border-r-red-200' : 'border-primary/10'}`}>
                 <button
                   type="button"
-                  onClick={() => setActiveReport(report)}
+                  onClick={() => openReport(report)}
                   aria-label={`Open full ${report.animalType} rescue request from ${report.reporterName}`}
                   className="group block w-full rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
@@ -239,9 +303,9 @@ export default function RescueReportsPage() {
                         <span className="flex items-start gap-2"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />{report.phone}</span>
                       </span>
                     </span>
-                    {report.image && (
+                    {reportImage && (
                       <span className="block overflow-hidden rounded-lg border border-primary/10 bg-primary/5">
-                        <Image src={report.image} alt={`${report.animalType} rescue report`} width={640} height={360} unoptimized className="h-24 w-full object-cover" />
+                        <Image src={reportImage} alt={`${report.animalType} rescue report`} width={640} height={360} unoptimized className="h-24 w-full object-cover" />
                       </span>
                     )}
                   </span>
@@ -308,11 +372,15 @@ export default function RescueReportsPage() {
             </header>
 
             <div className="overflow-y-auto px-5 py-5 sm:px-6">
-              {selectedReport.image && (
-                <a href={selectedReport.image} target="_blank" rel="noreferrer" className="mb-5 block overflow-hidden rounded-xl border border-primary/10 bg-primary/5" aria-label="Open original rescue photo in a new tab">
-                  <Image src={selectedReport.image} alt={`${selectedReport.animalType} rescue request`} width={1200} height={800} unoptimized className="max-h-[50vh] w-full object-contain" />
+              {(selectedReport.evidenceImages?.length || selectedReport.image) && (
+                <div className="mb-5 space-y-3">
+                  {(selectedReport.evidenceImages?.length ? selectedReport.evidenceImages : [{ url: selectedReport.image }]).map((image, index) => (
+                    <a key={image.id || image.url || index} href={image.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-primary/10 bg-primary/5" aria-label="Open original rescue photo in a new tab">
+                      <Image src={image.url} alt={`${selectedReport.animalType} rescue evidence ${index + 1}`} width={1200} height={800} unoptimized className="max-h-[50vh] w-full object-contain" />
                   <span className="flex items-center justify-end gap-1 border-t border-primary/10 px-3 py-2 text-xs font-semibold text-primary/50">Open original photo <ArrowUpRight className="h-3.5 w-3.5" /></span>
-                </a>
+                    </a>
+                  ))}
+                </div>
               )}
 
               <section aria-labelledby="rescue-description-heading">
@@ -349,6 +417,79 @@ export default function RescueReportsPage() {
                   )}
                 </dl>
               </section>
+
+              <section className="mt-6" aria-labelledby="rescue-activity-heading">
+                <h3 id="rescue-activity-heading" className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary/45">Case activity</h3>
+                {activityLoading ? (
+                  <p className="mt-3 text-sm text-primary/55">Loading case history…</p>
+                ) : activity.length ? (
+                  <ol className="mt-3 space-y-3">
+                    {activity.map((entry) => (
+                      <li key={entry._id} className="rounded-xl border border-primary/10 bg-white px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-primary">{String(entry.type).replaceAll('_', ' ')}</span>
+                          <time className="text-[10px] font-semibold text-primary/45">{formatDateTime(entry.createdAt)}</time>
+                        </div>
+                        <p className="mt-1 text-xs text-primary/60">{entry.actorName || 'LAHIT team'}</p>
+                        {entry.note && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-primary/75">{entry.note}</p>}
+                        {entry.reason && <p className="mt-2 text-xs text-primary/60">Reason: {entry.reason}</p>}
+                        {entry.milestone && <p className="mt-2 text-xs font-semibold text-primary/70">Milestone: {String(entry.milestone).replaceAll('_', ' ')}</p>}
+                        {entry.canonicalReportId && <p className="mt-2 text-xs font-semibold text-primary/70">Original case: {String(entry.canonicalReportId).slice(-6).toUpperCase()}</p>}
+                        {entry.evidenceImages?.length > 0 && (
+                          <div className="mt-3 grid grid-cols-2 gap-2">
+                            {entry.evidenceImages.map((image, index) => (
+                              <a key={image.id || index} href={image.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-lg border border-primary/10">
+                                <Image src={image.url} alt={`Case update evidence ${index + 1}`} width={480} height={320} unoptimized className="h-28 w-full object-cover" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="mt-3 text-sm text-primary/55">No activity has been recorded for this case yet.</p>
+                )}
+              </section>
+
+              {activeStatuses.includes(selectedReport.status) && (
+                <section className="mt-6 rounded-xl border border-amber-200 bg-amber-50/60 p-4" aria-labelledby="rescue-duplicate-heading">
+                  <h3 id="rescue-duplicate-heading" className="text-xs font-extrabold uppercase tracking-[0.12em] text-primary/60">Link as a duplicate</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-primary/60">Keep this report for the record and connect it to the original case. It will leave the active inbox.</p>
+                  <label className="mt-3 block text-xs font-bold text-primary/70">
+                    Original case
+                    <select
+                      value={canonicalReportId}
+                      onChange={(event) => setCanonicalReportId(event.target.value)}
+                      className="select select-bordered mt-1 h-10 w-full rounded-lg bg-white text-sm"
+                    >
+                      <option value="">Choose the canonical case…</option>
+                      {reports.filter((report) => report._id !== selectedReport._id && report.status !== 'duplicate').map((report) => (
+                        <option key={report._id} value={report._id}>{report.animalType} · {report.location} · {formatDateTime(report.createdAt)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="mt-3 block text-xs font-bold text-primary/70">
+                    Why these are the same incident
+                    <textarea
+                      value={duplicateReason}
+                      onChange={(event) => setDuplicateReason(event.target.value)}
+                      maxLength={1000}
+                      rows={2}
+                      placeholder="For example: same animal and location, reported twice."
+                      className="textarea textarea-bordered mt-1 min-h-20 w-full rounded-lg bg-white text-sm font-normal"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => linkDuplicate(selectedReport)}
+                    disabled={processing === selectedReport._id || !canonicalReportId || duplicateReason.trim().length < 3}
+                    className="mt-3 inline-flex h-10 items-center justify-center rounded-lg bg-amber-800 px-4 text-sm font-bold text-white hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {processing === selectedReport._id ? 'Linking…' : 'Link duplicate report'}
+                  </button>
+                </section>
+              )}
             </div>
 
             <footer className="flex flex-wrap justify-end gap-2 border-t border-primary/10 px-5 py-4 sm:px-6">

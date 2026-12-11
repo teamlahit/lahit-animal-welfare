@@ -23,6 +23,9 @@ const UserSchema = new mongoose.Schema({
     enum: ['admin', 'editor', 'volunteer'],
     default: 'admin',
   },
+  mobileCapabilities: { type: [String], default: [] },
+  isActive: { type: Boolean, default: true },
+  mobileSessionVersion: { type: Number, default: 0 },
   createdAt: {
     type: Date,
     default: Date.now,

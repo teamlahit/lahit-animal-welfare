@@ -30,6 +30,7 @@ export async function POST(request) {
     }
 
     user.password = await bcrypt.hash(newPassword, 12);
+    user.mobileSessionVersion = (user.mobileSessionVersion || 0) + 1;
     await user.save();
 
     return NextResponse.json({ success: true, message: 'Password updated.' });
