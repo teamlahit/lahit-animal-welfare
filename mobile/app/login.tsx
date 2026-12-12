@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -23,7 +24,12 @@ export default function LoginScreen() {
   const isWide = width >= 1120;
   const router = useRouter();
   const { login, status } = useSession();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const focusedInput = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const viewportHeight = useRef(0);
+  const scrollOffset = useRef(0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,6 +37,32 @@ export default function LoginScreen() {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const revealFocusedInput = useCallback(() => {
+    if (Platform.OS === 'web') return;
+    requestAnimationFrame(() => {
+      const scroll = scrollRef.current;
+      const input = focusedInput.current;
+      const content = scroll?.getInnerViewRef();
+      if (!scroll || !content || !input?.isFocused() || !viewportHeight.current) return;
+
+      input.measureLayout(content, (_left, top, _width, height) => {
+        if (!input.isFocused() || input !== focusedInput.current) return;
+        const gap = 16;
+        const offset = scrollOffset.current;
+        const lastOffsetForTop = top - gap;
+        const firstOffsetForBottom = top + height + gap - viewportHeight.current;
+        const nextOffset = Math.max(0, Math.min(lastOffsetForTop, Math.max(offset, firstOffsetForBottom)));
+        if (Math.abs(nextOffset - offset) >= 1) scroll.scrollTo({ y: nextOffset, animated: false });
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const subscription = Keyboard.addListener('keyboardDidShow', revealFocusedInput);
+    return () => subscription.remove();
+  }, [revealFocusedInput]);
 
   useEffect(() => {
     if (status === 'signedIn') router.replace('/cases');
@@ -64,10 +96,17 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ android: 'height', ios: 'padding' })}>
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={[styles.content, isWide && styles.contentWide]}
           keyboardShouldPersistTaps="handled"
+          onLayout={({ nativeEvent }) => {
+            viewportHeight.current = nativeEvent.layout.height;
+            revealFocusedInput();
+          }}
+          onScroll={({ nativeEvent }) => { scrollOffset.current = nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.shell, isWide && styles.shellWide]}>
@@ -101,6 +140,7 @@ export default function LoginScreen() {
               <Text style={styles.label}>Email address</Text>
               <View style={[styles.inputShell, emailFocused && styles.inputFocused]}>
                 <TextInput
+                  ref={emailRef}
                   accessibilityLabel="Email address"
                   autoCapitalize="none"
                   autoComplete="email"
@@ -108,11 +148,16 @@ export default function LoginScreen() {
                   keyboardType="email-address"
                   onBlur={() => setEmailFocused(false)}
                   onChangeText={setEmail}
-                  onFocus={() => setEmailFocused(true)}
+                  onFocus={() => {
+                    setEmailFocused(true);
+                    focusedInput.current = emailRef.current;
+                    revealFocusedInput();
+                  }}
                   onSubmitEditing={() => passwordRef.current?.focus()}
                   placeholder="name@example.com"
                   placeholderTextColor={colors.muted}
                   returnKeyType="next"
+                  submitBehavior="submit"
                   style={styles.input}
                   textContentType="emailAddress"
                   value={email}
@@ -134,7 +179,11 @@ export default function LoginScreen() {
                   autoCorrect={false}
                   onBlur={() => setPasswordFocused(false)}
                   onChangeText={setPassword}
-                  onFocus={() => setPasswordFocused(true)}
+                  onFocus={() => {
+                    setPasswordFocused(true);
+                    focusedInput.current = passwordRef.current;
+                    revealFocusedInput();
+                  }}
                   onSubmitEditing={() => void submit()}
                   placeholder="Enter your password"
                   placeholderTextColor={colors.muted}

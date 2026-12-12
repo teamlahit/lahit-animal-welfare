@@ -18,7 +18,7 @@ if (variant === 'production' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !==
 export default {
   name: variant === 'production' ? 'LAHIT Connect' : `LAHIT Connect (${variant})`,
   slug: 'lahit-connect',
-  version: '0.1.4',
+  version: '0.1.5',
   icon: './assets/lahit.png',
   splash: {
     image: './assets/lahit.png',
@@ -47,7 +47,7 @@ export default {
   ],
   android: {
     package: identifier,
-    versionCode: 5,
+    versionCode: 6,
     allowBackup: false,
     ...(variant === 'development' ? {} : { blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'] }),
   },
