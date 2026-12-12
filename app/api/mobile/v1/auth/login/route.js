@@ -4,6 +4,10 @@ import User from '@/models/User';
 import Volunteer from '@/models/Volunteer';
 import { clearMobileLoginAttempts, consumeMobileLoginAttempt, createMobileSession } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, readJsonBody } from '@/lib/mobile-api';
+import { limitPublicIntake } from '@/lib/public-intake';
+
+const INVALID_ACCOUNT_HASH = '$2b$12$V.TMey9QfyYtzi8DMofK2.3bfZwagqmWVXf9DGfkmMFEBh8kp5UhC';
+const LOGIN_ATTEMPTS_PER_IP = 60;
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,6 +21,12 @@ export async function POST(request) {
       return mobileError('invalid_request', 'Enter a valid email and password.', 400);
     }
 
+    const retryAfter = await limitPublicIntake(request, 'mobile-login', null, LOGIN_ATTEMPTS_PER_IP);
+    if (retryAfter) {
+      return mobileError('rate_limited', 'Too many sign-in attempts. Try again later.', 429, {
+        retryAfterSeconds: retryAfter,
+      });
+    }
     await connectDB();
     const attempt = await consumeMobileLoginAttempt(email);
     if (!attempt.allowed) {
@@ -26,9 +36,7 @@ export async function POST(request) {
     }
 
     const user = await User.findOne({ email }).select('+password');
-    const passwordMatches = user?.password
-      ? await bcrypt.compare(password, user.password)
-      : false;
+    const passwordMatches = await bcrypt.compare(password, user?.password || INVALID_ACCOUNT_HASH);
     if (!user || !passwordMatches) {
       return mobileError('invalid_credentials', 'Email or password is incorrect.', 401);
     }

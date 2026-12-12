@@ -18,7 +18,7 @@ if (variant === 'production' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !==
 export default {
   name: variant === 'production' ? 'LAHIT Connect' : `LAHIT Connect (${variant})`,
   slug: 'lahit-connect',
-  version: '0.1.0',
+  version: '0.1.4',
   icon: './assets/lahit.png',
   splash: {
     image: './assets/lahit.png',
@@ -28,6 +28,12 @@ export default {
   scheme: identifier,
   plugins: [
     'expo-router',
+    ['expo-camera', {
+      cameraPermission: 'LAHIT uses the camera when you choose to take a rescue photo.',
+      microphonePermission: false,
+      recordAudioAndroid: false,
+      barcodeScannerEnabled: false,
+    }],
     ['expo-image-picker', {
       photosPermission: 'LAHIT uses photos you choose as evidence for a rescue report or field update.',
       cameraPermission: 'LAHIT uses the camera when you choose to take rescue evidence.',
@@ -41,6 +47,7 @@ export default {
   ],
   android: {
     package: identifier,
+    versionCode: 5,
     allowBackup: false,
     ...(variant === 'development' ? {} : { blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'] }),
   },

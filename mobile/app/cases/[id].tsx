@@ -19,6 +19,7 @@ import BottomNav from '../../components/BottomNav';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import StatusBadge from '../../components/StatusBadge';
 import { colors, workspace } from '../../components/theme';
+import { ApiError } from '../../lib/api';
 import { confirmAction } from '../../lib/confirmAction';
 import { useSession } from '../../lib/session';
 import { EvidencePhoto, uploadEvidence } from '../../lib/uploads';
@@ -210,6 +211,10 @@ export default function CaseDetailScreen() {
       await loadActivity();
     } catch (cause) {
       setUpdateError(cause instanceof Error ? cause.message : 'Could not save this update. Your text is still here.');
+      if (cause instanceof ApiError && cause.status === 409) {
+        await loadReport();
+        await loadActivity();
+      }
     } finally {
       setUpdateBusy(false);
     }
@@ -230,9 +235,14 @@ export default function CaseDetailScreen() {
     await openContact(`https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`);
   }
 
+  function backToCases() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/cases');
+  }
+
   return (
     <SafeAreaView style={styles.page}>
-      <WorkspaceHeader title="Case details" backLabel="Back to cases" onBack={() => router.canGoBack() ? router.back() : router.replace('/cases')} />
+      <WorkspaceHeader title="Case details" backLabel="Back to cases" onBack={backToCases} />
 
       {loading ? (
         <View style={styles.center}>
@@ -248,7 +258,7 @@ export default function CaseDetailScreen() {
             <Pressable accessibilityRole="button" onPress={() => void loadReport()} style={styles.primaryButton}>
               <Text style={styles.primaryButtonText}>Try again</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.secondaryButton}>
+            <Pressable accessibilityRole="button" onPress={backToCases} style={styles.secondaryButton}>
               <Text style={styles.secondaryButtonText}>Back to cases</Text>
             </Pressable>
           </View>
@@ -359,7 +369,7 @@ export default function CaseDetailScreen() {
             <View style={styles.infoCard}>
               <Text style={styles.sectionEyebrow}>FIELD UPDATE</Text>
               <Text style={styles.sectionTitle}>Share progress with LAHIT</Text>
-              <TextInput value={note} onChangeText={setNote} multiline maxLength={5000} placeholder="What happened at the scene? Add a treatment or transport update…" placeholderTextColor={colors.muted} style={[styles.textInput, styles.noteInput]} />
+              <TextInput accessibilityLabel="Field update" value={note} onChangeText={setNote} multiline maxLength={5000} placeholder="What happened at the scene? Add a treatment or transport update…" placeholderTextColor={colors.muted} style={[styles.textInput, styles.noteInput]} />
               <Text style={styles.formLabel}>Photo evidence (optional)</Text>
               <View style={styles.photoActions}>
                 <Pressable accessibilityRole="button" disabled={updateBusy} onPress={() => void chooseUpdatePhoto(true)} style={[styles.photoButton, updateBusy && styles.buttonDisabled]}>

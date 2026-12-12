@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
 import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace, workspaceHeading } from '../components/theme';
@@ -50,7 +51,8 @@ function statusColor(status: Application['status']) {
 export default function VolunteersScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
-  const { apiFetch, user } = useSession();
+  const router = useRouter();
+  const { apiFetch, status, user } = useSession();
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -78,7 +80,10 @@ export default function VolunteersScreen() {
     }
   }, [apiFetch]);
 
-  useEffect(() => { void loadApplications(); }, [loadApplications]);
+  useFocusEffect(useCallback(() => {
+    if (status === 'signedOut') router.replace('/login');
+    if (status === 'signedIn' && canManage) void loadApplications();
+  }, [canManage, loadApplications, router, status]));
 
   async function runAction(application: Application, action: 'approve' | 'resend_invite' | 'deactivate' | 'restore') {
     setBusyId(application._id);
@@ -115,10 +120,15 @@ export default function VolunteersScreen() {
     );
   }
 
-  if (!canManage) {
+  if (status !== 'signedIn' || !canManage) {
     return (
       <SafeAreaView style={styles.page}>
-        <View style={styles.center}><Text style={styles.errorTitle}>Access unavailable</Text><Text style={styles.errorText}>This account cannot manage volunteers.</Text></View>
+        {status === 'signedIn' ? (
+          <>
+            <WorkspaceHeader title="Volunteers" backLabel="Back to cases" onBack={() => router.replace('/cases')} />
+            <View style={styles.center}><Text style={styles.errorTitle}>Access unavailable</Text><Text style={styles.errorText}>This account cannot manage volunteers.</Text></View>
+          </>
+        ) : <View style={styles.center}><ActivityIndicator color={colors.forest} /></View>}
       </SafeAreaView>
     );
   }

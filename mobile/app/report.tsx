@@ -15,8 +15,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
+import RescueCamera from '../components/RescueCamera';
 import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace, workspaceHeading } from '../components/theme';
 import { requestPublicApi } from '../lib/api';
@@ -25,6 +26,7 @@ import { EvidencePhoto, uploadEvidence } from '../lib/uploads';
 
 const animalTypes = ['Dog', 'Cat', 'Cow', 'Bird', 'Other'];
 const MAX_GUEST_IMAGE_LENGTH = 2_000_000;
+const supportedPhotoData = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 function coordinate(value: string, min: number, max: number) {
   if (!value.trim()) return null;
@@ -43,6 +45,8 @@ export default function ReportRescueScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 960;
   const router = useRouter();
+  const { photo: photoEntry } = useLocalSearchParams<{ photo?: string }>();
+  const [cameraOpen, setCameraOpen] = useState(photoEntry === 'camera');
   const { apiFetch, status, user } = useSession();
   const isGuest = status === 'signedOut';
   const [animalType, setAnimalType] = useState('Dog');
@@ -65,38 +69,38 @@ export default function ReportRescueScreen() {
   const submissionKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const draftId = useRef(createUuid());
 
-  async function choosePhoto(camera: boolean) {
+  function acceptPhoto(selected: EvidencePhoto & { base64?: string | null }) {
+    let publicImage: string | undefined;
+    if (isGuest) {
+      if (!selected.base64) return 'Choose another photo, or send the report without one.';
+      publicImage = selected.base64.startsWith('data:') ? selected.base64 : `data:image/jpeg;base64,${selected.base64}`;
+      if (publicImage.length > MAX_GUEST_IMAGE_LENGTH) return 'Choose a smaller photo, or send the report without one.';
+      if (!supportedPhotoData.test(publicImage)) return 'Choose a JPG, PNG, or WebP photo.';
+    }
+    if (!isGuest && selected.fileSize && selected.fileSize > 8 * 1024 * 1024) {
+      return 'Choose a photo smaller than 8 MB.';
+    }
+    setPhoto({ uri: selected.uri, fileName: selected.fileName, mimeType: selected.mimeType, fileSize: selected.fileSize, publicImage });
+    setUploadedAssetId(null);
+    submissionKey.current = null;
+    setError('');
+  }
+
+  async function choosePhoto() {
     if (photoBusy || submitting) return;
     setError('');
     setPhotoBusy(true);
     try {
       if (Platform.OS !== 'web') {
-        const permission = camera
-          ? await ImagePicker.requestCameraPermissionsAsync()
-          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!permission.granted) {
-          setError(camera ? 'Allow camera access to take a rescue photo.' : 'Allow photo access to choose a rescue photo.');
+          setError('Allow photo access to choose a rescue photo.');
           return;
         }
       }
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: isGuest ? 0.6 : 0.78, exif: false, base64: isGuest };
-      const result = camera
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options);
-      if (result.canceled || !result.assets?.[0]) return;
-      const selected = result.assets[0];
-      const publicImage = isGuest && selected.base64 ? `data:image/jpeg;base64,${selected.base64}` : undefined;
-      if (isGuest && (!publicImage || publicImage.length > MAX_GUEST_IMAGE_LENGTH)) {
-        setError('Choose a smaller photo, or send the report without one.');
-        return;
-      }
-      if (!isGuest && selected.fileSize && selected.fileSize > 8 * 1024 * 1024) {
-        setError('Choose a photo smaller than 8 MB.');
-        return;
-      }
-      setPhoto({ uri: selected.uri, fileName: selected.fileName, mimeType: selected.mimeType, fileSize: selected.fileSize, publicImage });
-      setUploadedAssetId(null);
-      submissionKey.current = null;
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: isGuest ? 0.6 : 0.78, exif: false, base64: isGuest });
+      const selected = result.canceled ? undefined : result.assets?.[0];
+      if (selected) setError(acceptPhoto(selected) || '');
     } catch {
       setError('Could not open the photo picker. You can still send the report without a photo.');
     } finally {
@@ -135,8 +139,13 @@ export default function ReportRescueScreen() {
   async function submit() {
     if (pending.current || status === 'loading') return;
     setError('');
-    if (!reporterName.trim() || phone.trim().length < 5 || location.trim().length < 3 || description.trim().length < 5) {
+    if (!reporterName.trim() || phone.replace(/\D/g, '').length < 5 || location.trim().length < 3 || description.trim().length < 5) {
       setError('Add your name, callback phone, a landmark, and a clear description.');
+      return;
+    }
+    const email = reporterEmail.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Enter a valid email address, or leave it blank.');
       return;
     }
     const lat = coordinate(latitude, -90, 90);
@@ -152,7 +161,7 @@ export default function ReportRescueScreen() {
       const details = {
         animalType,
         reporterName: reporterName.trim(),
-        reporterEmail: reporterEmail.trim(),
+        reporterEmail: email,
         phone: phone.trim(),
         location: location.trim(),
         description: description.trim(),
@@ -169,6 +178,7 @@ export default function ReportRescueScreen() {
         const response = await requestPublicApi<{ data: { _id: string } }>('rescue-reports', guestPayload, {
           'Idempotency-Key': submissionKey.current.key,
         });
+        if (!response?.data?._id) throw new Error('The LAHIT server did not confirm the report. Your details are still here.');
         setReference(response.data._id);
         return;
       }
@@ -193,6 +203,7 @@ export default function ReportRescueScreen() {
         headers: { 'Idempotency-Key': submissionKey.current.key },
         body: JSON.stringify(payload),
       });
+      if (!response?.success || !response.data?.id) throw new Error('The LAHIT server did not confirm the report. Your details are still here.');
       submissionKey.current = null;
       router.replace({ pathname: '/cases/[id]', params: { id: response.data.id } });
     } catch (cause) {
@@ -231,6 +242,13 @@ export default function ReportRescueScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
+      {cameraOpen && status !== 'loading' ? (
+        <RescueCamera
+          includeBase64={isGuest}
+          onClose={() => setCameraOpen(false)}
+          onUsePhoto={(picture) => acceptPhoto({ ...picture, mimeType: picture.uri.match(/^data:(image\/[^;,]+)[;,]/)?.[1] || 'image/jpeg' })}
+        />
+      ) : null}
       {isGuest ? <WorkspaceHeader title="Rescue report" backLabel="Back to home" onBack={closeReport} /> : <WorkspaceHeader />}
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[styles.content, isWide && styles.contentWide]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -261,13 +279,13 @@ export default function ReportRescueScreen() {
             </View>
 
             <Text style={styles.label}>Landmark or exact location *</Text>
-            <TextInput value={location} onChangeText={setLocation} maxLength={500} placeholder="Area, street, nearby shop, or a Maps link" placeholderTextColor={colors.muted} style={styles.input} />
+            <TextInput accessibilityLabel="Landmark or exact location" value={location} onChangeText={setLocation} maxLength={500} placeholder="Area, street, nearby shop, or a Maps link" placeholderTextColor={colors.muted} style={styles.input} />
 
             {status === 'signedIn' ? <>
               <Text style={styles.label}>Coordinates (optional)</Text>
               <View style={styles.coordinateRow}>
-                <TextInput value={latitude} onChangeText={setLatitude} keyboardType="decimal-pad" maxLength={16} placeholder="Latitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
-                <TextInput value={longitude} onChangeText={setLongitude} keyboardType="decimal-pad" maxLength={16} placeholder="Longitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
+                <TextInput accessibilityLabel="Latitude" value={latitude} onChangeText={setLatitude} keyboardType="decimal-pad" maxLength={16} placeholder="Latitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
+                <TextInput accessibilityLabel="Longitude" value={longitude} onChangeText={setLongitude} keyboardType="decimal-pad" maxLength={16} placeholder="Longitude" placeholderTextColor={colors.muted} style={[styles.input, styles.coordinateInput]} />
               </View>
               <Text style={styles.helper}>If you have the coordinates, enter both. The landmark is still required.</Text>
               <Pressable accessibilityRole="button" disabled={locationBusy || submitting} onPress={() => void requestCurrentLocation()} style={[styles.locationButton, (locationBusy || submitting) && styles.buttonMuted]}>
@@ -277,7 +295,7 @@ export default function ReportRescueScreen() {
             </> : null}
 
             <Text style={styles.label}>What happened? *</Text>
-            <TextInput value={description} onChangeText={setDescription} multiline maxLength={5000} placeholder="Describe the animal’s condition and what help is needed." placeholderTextColor={colors.muted} style={[styles.input, styles.descriptionInput]} />
+            <TextInput accessibilityLabel="What happened?" value={description} onChangeText={setDescription} multiline maxLength={5000} placeholder="Describe the animal’s condition and what help is needed." placeholderTextColor={colors.muted} style={[styles.input, styles.descriptionInput]} />
 
             <View style={styles.sectionDivider} />
             <View style={styles.sectionHeading}>
@@ -285,13 +303,13 @@ export default function ReportRescueScreen() {
               <Text style={styles.sectionHint}>The team may need to reach you about this report.</Text>
             </View>
             <Text style={styles.label}>Your name *</Text>
-            <TextInput value={reporterName} onChangeText={setReporterName} autoCapitalize="words" maxLength={160} placeholder="Name for the rescue team" placeholderTextColor={colors.muted} style={styles.input} />
+            <TextInput accessibilityLabel="Your name" value={reporterName} onChangeText={setReporterName} autoCapitalize="words" autoComplete="name" maxLength={160} placeholder="Name for the rescue team" placeholderTextColor={colors.muted} style={styles.input} />
 
             <Text style={styles.label}>Callback phone *</Text>
-            <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={40} placeholder="Phone number the team can call" placeholderTextColor={colors.muted} style={styles.input} />
+            <TextInput accessibilityLabel="Callback phone" value={phone} onChangeText={setPhone} autoComplete="tel" keyboardType="phone-pad" maxLength={40} placeholder="Phone number the team can call" placeholderTextColor={colors.muted} style={styles.input} />
 
             <Text style={styles.label}>Email <Text style={styles.optionalLabel}>OPTIONAL</Text></Text>
-            <TextInput value={reporterEmail} onChangeText={setReporterEmail} keyboardType="email-address" autoCapitalize="none" maxLength={254} placeholder="you@example.com" placeholderTextColor={colors.muted} style={styles.input} />
+            <TextInput accessibilityLabel="Email (optional)" value={reporterEmail} onChangeText={setReporterEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={254} placeholder="you@example.com" placeholderTextColor={colors.muted} style={styles.input} />
 
             <View style={styles.sectionDivider} />
             <View style={styles.sectionHeading}>
@@ -299,10 +317,10 @@ export default function ReportRescueScreen() {
               <Text style={styles.sectionHint}>Optional, but a clear photo can help the team assess the situation.</Text>
             </View>
             <View style={styles.photoActions}>
-              <Pressable accessibilityRole="button" disabled={photoBusy || submitting} onPress={() => void choosePhoto(true)} style={[styles.photoButton, (photoBusy || submitting) && styles.buttonMuted]}>
+              <Pressable accessibilityRole="button" disabled={photoBusy || submitting} onPress={() => setCameraOpen(true)} style={[styles.photoButton, (photoBusy || submitting) && styles.buttonMuted]}>
                 <Text style={styles.photoButtonText}>Take photo</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={photoBusy || submitting} onPress={() => void choosePhoto(false)} style={[styles.photoButton, (photoBusy || submitting) && styles.buttonMuted]}>
+              <Pressable accessibilityRole="button" disabled={photoBusy || submitting} onPress={() => void choosePhoto()} style={[styles.photoButton, (photoBusy || submitting) && styles.buttonMuted]}>
                 <Text style={styles.photoButtonText}>Choose photo</Text>
               </Pressable>
             </View>

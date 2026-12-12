@@ -3,7 +3,6 @@ import type { ComponentRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -17,7 +16,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import BrandLockup from '../components/BrandLockup';
 import { colors } from '../components/theme';
-import { publicSiteUrl } from '../lib/api';
 import { useSession } from '../lib/session';
 
 export default function LoginScreen() {
@@ -49,19 +47,6 @@ export default function LoginScreen() {
       setError(cause instanceof Error ? cause.message : 'Could not sign in. Please try again.');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function openReset(path: string) {
-    const url = publicSiteUrl(path);
-    if (!url) {
-      setError('The LAHIT server address is missing. Restart the app after setting it.');
-      return;
-    }
-    try {
-      await Linking.openURL(url);
-    } catch {
-      setError('Could not open the password page. Please try again.');
     }
   }
 
@@ -181,16 +166,10 @@ export default function LoginScreen() {
               </Pressable>
               <View style={styles.recoveryDivider} />
               <Text style={styles.recoveryTitle}>Need to set or reset a password?</Text>
-              <View style={styles.recoveryActions}>
-                <Pressable accessibilityRole="link" onPress={() => void openReset('/candidate/forgot/')} style={styles.recoveryLink}>
-                  <Text style={styles.recoveryLinkText}>Volunteer password</Text>
-                  <Text style={styles.linkArrow}>›</Text>
-                </Pressable>
-                <Pressable accessibilityRole="link" onPress={() => void openReset('/admin/forgot/')} style={styles.recoveryLink}>
-                  <Text style={styles.recoveryLinkText}>Admin password</Text>
-                  <Text style={styles.linkArrow}>›</Text>
-                </Pressable>
-              </View>
+              <Pressable accessibilityRole="link" accessibilityLabel="Request a reset email" onPress={() => router.push('/password-help')} style={styles.recoveryLink}>
+                <Text style={styles.recoveryLinkText}>Request a reset email</Text>
+                <Text style={styles.linkArrow}>›</Text>
+              </Pressable>
             </View>
 
             {!isWide ? <Text style={styles.footer}>Access is for approved LAHIT volunteers and staff.</Text> : null}
@@ -247,7 +226,6 @@ const styles = StyleSheet.create({
   primaryText: { color: colors.white, fontSize: 15, fontWeight: '900', letterSpacing: 0.2 },
   recoveryDivider: { height: StyleSheet.hairlineWidth, marginTop: 20, marginBottom: 16, backgroundColor: colors.border },
   recoveryTitle: { color: colors.body, fontSize: 11, fontWeight: '800', textAlign: 'center' },
-  recoveryActions: { flexDirection: 'row', gap: 9, marginTop: 10 },
   recoveryLink: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 12, backgroundColor: colors.surfaceSoft },
   recoveryLinkText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   linkArrow: { color: colors.forest, fontSize: 16, lineHeight: 18 },

@@ -18,6 +18,10 @@ export const colors = {
   red: '#a94338',
   redSoft: '#fcebe8',
   white: '#ffffff',
+  rescueNight: '#0a2018',
+  rescueCream: '#f5f0df',
+  rescueMuted: '#b7c9bf',
+  rescueAmber: '#ffb23e',
 };
 
 export const workspace = { gutter: 20, topSpacing: 20, cardRadius: 20 };
