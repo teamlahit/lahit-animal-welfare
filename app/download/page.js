@@ -28,7 +28,7 @@ export default function DownloadPage() {
                 <span>Download for Android</span>
                 <Download size={21} aria-hidden="true" />
               </a>
-              <p>Open the downloaded file to install the app.</p>
+              <p>Open the downloaded file to install or update LAHIT Connect.</p>
             </div>
             <Link href="/" className={styles.iphone}>
               <Apple size={21} aria-hidden="true" />
