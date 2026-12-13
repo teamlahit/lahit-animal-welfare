@@ -73,7 +73,7 @@ export default function VolunteerApplicationScreen() {
   return (
     <SafeAreaView style={form.page}>
       <WorkspaceHeader title="Volunteer" backLabel="Back to home" onBack={back} />
-      <KeyboardAvoidingView style={form.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={form.flex} behavior={Platform.select({ android: 'height', ios: 'padding' })}>
         <ScrollView contentContainerStyle={form.content} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={workspaceHeading.title}>{submitted ? 'Application received' : 'Volunteer with LAHIT'}</Text>
           <Text style={workspaceHeading.subtitle}>{submitted

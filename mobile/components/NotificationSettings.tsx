@@ -64,8 +64,8 @@ export default function NotificationSettings() {
           />
         </View>
       ))}
-      {state && !firebaseInBuild ? <Text style={styles.hint}>This staging build is waiting for Firebase configuration.</Text> : null}
-      {state && firebaseInBuild && !state.configured ? <Text style={styles.hint}>Staging push delivery is unavailable.</Text> : null}
+      {state && !firebaseInBuild ? <Text style={styles.hint}>Push alerts aren’t available in this build.</Text> : null}
+      {state && firebaseInBuild && !state.configured ? <Text style={styles.hint}>Push alerts are currently unavailable.</Text> : null}
       {needsSystemPermission ? (
         <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()}>
           <Text style={styles.link}>Allow notifications in Android settings</Text>
@@ -83,11 +83,11 @@ export default function NotificationSettings() {
 
 const styles = StyleSheet.create({
   card: { marginTop: 14, padding: 18, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface },
-  title: { color: colors.ink, fontSize: 15, fontWeight: '900', marginBottom: 5 },
+  title: { color: colors.ink, fontSize: 17, fontWeight: '800', marginBottom: 5 },
   hint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 54, marginTop: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 58, marginTop: 8, paddingTop: 7, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   copy: { flex: 1 },
-  label: { color: colors.ink, fontWeight: '800', fontSize: 13 },
+  label: { color: colors.ink, fontWeight: '700', fontSize: 14 },
   link: { color: colors.forest, fontWeight: '700', paddingVertical: 12, minHeight: 44 },
   error: { color: colors.red, marginTop: 10 },
 });

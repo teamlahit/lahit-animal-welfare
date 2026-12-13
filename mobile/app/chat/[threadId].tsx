@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type PubSubClient } from '@ably/pubsub-device';
+import { randomUUID } from 'expo-crypto';
 import {
   ActivityIndicator,
   FlatList,
@@ -14,21 +15,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import BottomNav from '../../components/BottomNav';
+import MemberAvatar from '../../components/MemberAvatar';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import { colors } from '../../components/theme';
 import { useSession } from '../../lib/session';
 
-type Message = { id: string; authorId: string; authorName: string; authorRole: string; text: string; createdAt: string };
+type Message = { id: string; authorId: string; authorName: string; authorRole: string; authorAvatarUrl?: string | null; text: string; createdAt: string };
 type MessageResponse = { success: boolean; data: Message[] };
 type ChatSubscription = { data: { channel: string; token: string } };
-
-function createUuid() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
-    const random = Math.floor(Math.random() * 16);
-    return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
-  });
-}
 
 function timeLabel(value: string) {
   const date = new Date(value);
@@ -42,6 +36,7 @@ export default function ChatThreadScreen() {
   const title = threadId === 'staff' ? 'Staff coordination' : 'LAHIT team';
   const { apiFetch, status, user } = useSession();
   const listRef = useRef<FlatList<Message>>(null);
+  const followLatest = useRef(true);
   const requestKey = useRef<{ text: string; key: string } | null>(null);
   const lastMessageLoad = useRef(0);
   const loadedThread = useRef('');
@@ -83,7 +78,10 @@ export default function ChatThreadScreen() {
 
   useFocusEffect(useCallback(() => {
     if (status !== 'signedIn') return undefined;
-    if (loadedThread.current !== threadId) setMessages([]);
+    if (loadedThread.current !== threadId) {
+      followLatest.current = true;
+      setMessages([]);
+    }
     void loadMessages();
     if (!threadId) return undefined;
 
@@ -143,13 +141,15 @@ export default function ChatThreadScreen() {
     if (!text || sending || !threadId) return;
     setSending(true);
     setError('');
-    if (requestKey.current?.text !== text) requestKey.current = { text, key: createUuid() };
+    if (requestKey.current?.text !== text) requestKey.current = { text, key: randomUUID() };
     try {
-      await apiFetch(`chat/threads/${threadId}/messages`, {
+      const result = await apiFetch<{ data: Message }>(`chat/threads/${threadId}/messages`, {
         method: 'POST',
         headers: { 'Idempotency-Key': requestKey.current.key },
         body: JSON.stringify({ text }),
       });
+      followLatest.current = true;
+      if (result.data) setMessages((current) => current.some((message) => message.id === result.data.id) ? current : [...current, result.data]);
       setDraft('');
       requestKey.current = null;
       await loadMessages(true);
@@ -162,10 +162,8 @@ export default function ChatThreadScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ android: 'height', ios: 'padding' })}>
         <WorkspaceHeader title={title} backLabel="Back to chats" onBack={() => router.canGoBack() ? router.back() : router.replace('/chat')} />
-
-        <View style={styles.safetyNote}><Text style={styles.safetyText}>Please don’t post reporter phone numbers or email addresses here. Use the open case contact card to reach them.</Text></View>
 
         {loading ? (
           <View style={styles.loadingState}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.bodyText}>Loading messages…</Text></View>
@@ -182,16 +180,35 @@ export default function ChatThreadScreen() {
             data={messages}
             keyExtractor={(item) => item.id}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadMessages(true); }} tintColor={colors.forest} colors={[colors.forest]} />}
-            onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+            onScroll={({ nativeEvent }) => {
+              const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+              followLatest.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100;
+            }}
+            scrollEventThrottle={48}
+            onContentSizeChange={() => { if (followLatest.current) listRef.current?.scrollToEnd({ animated: false }); }}
             ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>Start the conversation</Text><Text style={styles.bodyText}>Share a useful update or ask the LAHIT team a question.</Text></View>}
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
               const own = item.authorId === user?.id;
+              const previous = messages[index - 1];
+              const day = new Date(item.createdAt);
+              const previousDay = previous ? new Date(previous.createdAt) : null;
+              const startsDay = !Number.isNaN(day.getTime()) && day.toDateString() !== previousDay?.toDateString();
+              const startsGroup = startsDay || previous?.authorId !== item.authorId ||
+                (previousDay && day.getTime() - previousDay.getTime() > 5 * 60_000);
+              const role = item.authorRole === 'editor' ? 'Co-admin' : item.authorRole === 'admin' ? 'Admin' : 'Volunteer';
               return (
-                <View style={[styles.messageRow, own && styles.messageRowOwn]}>
-                  <View style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther]}>
-                    {!own ? <Text style={styles.author}>{item.authorName} <Text style={styles.role}>{item.authorRole === 'volunteer' ? 'VOLUNTEER' : item.authorRole.toUpperCase()}</Text></Text> : null}
-                    <Text style={[styles.messageText, own && styles.messageTextOwn]}>{item.text}</Text>
-                    <Text style={[styles.messageTime, own && styles.messageTimeOwn]}>{timeLabel(item.createdAt)}</Text>
+                <View>
+                  {startsDay ? <Text style={styles.day}>{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(day)}</Text> : null}
+                  <View accessibilityLabel={`${own ? 'You' : item.authorName}, ${item.text}, ${timeLabel(item.createdAt)}`} accessible style={[styles.messageRow, startsGroup && styles.groupStart, own && styles.messageRowOwn]}>
+                    {!own ? <View style={styles.avatarSpace}>{startsGroup ? <MemberAvatar name={item.authorName} uri={item.authorAvatarUrl} size={32} /> : null}</View> : null}
+                    <View style={[styles.bubble, own ? styles.bubbleOwn : styles.bubbleOther]}>
+                      {startsGroup ? <View style={styles.identity}>
+                        <Text style={[styles.author, own && styles.authorOwn]}>{own ? 'You' : item.authorName}</Text>
+                        {!own ? <Text style={styles.role}>{role}</Text> : null}
+                      </View> : null}
+                      <Text style={[styles.messageText, own && styles.messageTextOwn]}>{item.text}</Text>
+                      <Text style={[styles.messageTime, own && styles.messageTimeOwn]}>{timeLabel(item.createdAt)}</Text>
+                    </View>
                   </View>
                 </View>
               );
@@ -203,6 +220,7 @@ export default function ChatThreadScreen() {
         <View style={styles.composer}>
           <TextInput
             accessibilityLabel="Message"
+            editable={!sending && status === 'signedIn' && !!threadId && !(error && !messages.length)}
             value={draft}
             onChangeText={(value) => { setDraft(value); if (requestKey.current?.text !== value.trim()) requestKey.current = null; }}
             placeholder="Write a message…"
@@ -212,11 +230,10 @@ export default function ChatThreadScreen() {
             style={styles.input}
           />
           <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={!draft.trim() || sending} onPress={() => void sendMessage()} style={[styles.sendButton, (!draft.trim() || sending) && styles.sendDisabled]}>
-            <Text style={styles.sendText}>{sending ? '…' : '↑'}</Text>
+            <Text style={styles.sendText}>{sending ? '…' : 'Send'}</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
-      <BottomNav active="chat" />
     </SafeAreaView>
   );
 }
@@ -224,21 +241,24 @@ export default function ChatThreadScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
-  safetyNote: { marginHorizontal: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: '#edf1ec' },
-  safetyText: { color: colors.body, fontSize: 10, lineHeight: 15 },
   messageList: { flex: 1 },
   messageContent: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 14, paddingBottom: 24 },
   messageContentEmpty: { flexGrow: 1, justifyContent: 'center' },
-  messageRow: { flexDirection: 'row', justifyContent: 'flex-start', marginTop: 9 },
+  day: { alignSelf: 'center', color: colors.body, backgroundColor: colors.surfaceSoft, borderRadius: 99, fontSize: 12, fontWeight: '700', marginVertical: 10, paddingVertical: 4, paddingHorizontal: 10 },
+  messageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, justifyContent: 'flex-start', marginTop: 4 },
+  groupStart: { marginTop: 12 },
+  avatarSpace: { width: 32 },
   messageRowOwn: { justifyContent: 'flex-end' },
-  bubble: { maxWidth: '86%', minWidth: 100, paddingHorizontal: 13, paddingTop: 10, paddingBottom: 7, borderRadius: 17 },
+  bubble: { flexShrink: 1, maxWidth: '82%', minWidth: 84, paddingHorizontal: 13, paddingTop: 10, paddingBottom: 7, borderRadius: 17 },
   bubbleOther: { borderBottomLeftRadius: 5, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   bubbleOwn: { borderBottomRightRadius: 5, backgroundColor: colors.forest },
-  author: { marginBottom: 5, color: colors.forest, fontSize: 10, fontWeight: '900' },
-  role: { color: colors.muted, fontSize: 8, letterSpacing: 0.4 },
-  messageText: { color: colors.ink, fontSize: 13, lineHeight: 19 },
+  identity: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 5 },
+  author: { color: colors.forest, fontSize: 13, fontWeight: '900' },
+  authorOwn: { color: '#d5ebdd' },
+  role: { color: colors.body, backgroundColor: colors.surfaceSoft, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 2, fontSize: 10, fontWeight: '700' },
+  messageText: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   messageTextOwn: { color: colors.white },
-  messageTime: { alignSelf: 'flex-end', marginTop: 4, color: colors.muted, fontSize: 9 },
+  messageTime: { alignSelf: 'flex-end', marginTop: 4, color: colors.muted, fontSize: 11 },
   messageTimeOwn: { color: '#c6dace' },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   bodyText: { color: colors.body, fontSize: 12, lineHeight: 18, textAlign: 'center' },
@@ -252,7 +272,7 @@ const styles = StyleSheet.create({
   inlineError: { marginHorizontal: 14, marginBottom: 6, color: colors.red, fontSize: 10 },
   composer: { width: '100%', maxWidth: 760, minHeight: 66, flexDirection: 'row', alignItems: 'flex-end', alignSelf: 'center', gap: 9, paddingHorizontal: 13, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.surface },
   input: { flex: 1, maxHeight: 120, minHeight: 44, paddingHorizontal: 13, paddingTop: 11, paddingBottom: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.canvas, color: colors.ink, fontSize: 13, lineHeight: 18 },
-  sendButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.forest },
+  sendButton: { minWidth: 60, height: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: colors.forest },
   sendDisabled: { opacity: 0.4 },
-  sendText: { marginTop: -2, color: colors.white, fontSize: 22, fontWeight: '800' },
+  sendText: { color: colors.white, fontSize: 13, fontWeight: '800' },
 });

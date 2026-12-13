@@ -22,7 +22,7 @@ if (variant === 'preview' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !== 'h
 export default {
   name: variant === 'preview' ? 'LAHIT Connect Staging' : variant === 'production' ? 'LAHIT Connect' : 'LAHIT Connect (development)',
   slug: 'lahit-connect',
-  version: '0.1.6',
+  version: '1.0.0',
   extra: { pushPilot: variant === 'preview', firebaseConfigured: !!googleServicesFile },
   icon: './assets/lahit.png',
   splash: {
@@ -53,7 +53,7 @@ export default {
   ],
   android: {
     package: identifier,
-    versionCode: 7,
+    versionCode: 8,
     allowBackup: false,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     ...(variant === 'development' ? {} : { blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'] }),

@@ -11,7 +11,7 @@ export default function BottomNav({ active }: { active: NavigationTab }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(() => Platform.OS !== 'web' && Keyboard.isVisible());
   const canReport = user?.role === 'admin' || user?.role === 'editor' || user?.role === 'volunteer';
   const canManage = user?.role === 'admin' || user?.capabilities.includes('volunteers:manage');
 
@@ -23,33 +23,35 @@ export default function BottomNav({ active }: { active: NavigationTab }) {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  if (keyboardVisible) return null;
+  if (keyboardVisible || !user) return null;
 
   const casesLabel = user?.role === 'volunteer' ? 'Cases' : 'Inbox';
   const tabs: Array<{ key: NavigationTab; label: string; glyph: 'cases' | 'chat' | 'report' | 'team' | 'profile'; route: string }> = [
     { key: 'cases', label: casesLabel, glyph: 'cases', route: '/cases' },
     { key: 'chat', label: 'Chat', glyph: 'chat', route: '/chat' },
     ...(canReport ? [{ key: 'report' as const, label: 'Report', glyph: 'report' as const, route: '/report' }] : []),
-    ...(canManage ? [{ key: 'volunteers' as const, label: 'Manage', glyph: 'team' as const, route: '/volunteers' }] : []),
+    ...(canManage ? [{ key: 'volunteers' as const, label: 'Volunteers', glyph: 'team' as const, route: '/volunteers' }] : []),
     { key: 'profile', label: 'Profile', glyph: 'profile', route: '/profile' },
   ];
 
   return (
     <View style={[styles.bar, { marginBottom: -insets.bottom, paddingBottom: Math.max(7, insets.bottom) }]}>
-      <View style={styles.tabs}>
+      <View accessibilityRole="tablist" style={styles.tabs}>
         {tabs.map((tab) => {
           const selected = tab.key === active;
           return (
             <Pressable
               key={tab.key}
-              accessibilityRole="button"
+              accessibilityRole="tab"
               accessibilityLabel={tab.label}
               accessibilityState={{ selected }}
               onPress={() => router.navigate(tab.route as '/cases' | '/chat' | '/report' | '/volunteers' | '/profile')}
-              style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
+              style={({ pressed }) => [styles.tab, selected && styles.tabSelected, pressed && styles.tabPressed]}
             >
-              <TabGlyph glyph={tab.glyph} active={selected} />
-              <Text style={[styles.tabLabel, selected && styles.tabLabelActive]}>{tab.label}</Text>
+              <View style={[styles.indicator, selected && styles.indicatorSelected, tab.key === 'report' && !selected && styles.reportIndicator]}>
+                <TabGlyph glyph={tab.glyph} active={selected} />
+              </View>
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.tabLabel, selected && styles.tabLabelActive]}>{tab.label}</Text>
             </Pressable>
           );
         })}
@@ -60,7 +62,7 @@ export default function BottomNav({ active }: { active: NavigationTab }) {
 
 function TabGlyph({ glyph, active }: { glyph: 'cases' | 'chat' | 'report' | 'team' | 'profile'; active: boolean }) {
   return (
-    <View style={[styles.glyphBox, active && styles.glyphBoxActive]}>
+    <View style={styles.glyphBox}>
       {glyph === 'cases' ? <View style={styles.gridGlyph}>{[0, 1, 2, 3].map((cell) => <View key={cell} style={[styles.gridCell, active && styles.glyphActive]} />)}</View> : null}
       {glyph === 'report' ? <View style={[styles.addGlyph, active && styles.addGlyphActive]}><Text style={[styles.addText, active && styles.addTextActive]}>＋</Text></View> : null}
       {glyph === 'chat' ? <View style={[styles.chatGlyph, active && styles.chatGlyphActive]}><View style={[styles.chatLine, active && styles.chatLineActive]} /><View style={[styles.chatLine, styles.chatLineShort, active && styles.chatLineActive]} /></View> : null}
@@ -79,11 +81,14 @@ function TabGlyph({ glyph, active }: { glyph: 'cases' | 'chat' | 'report' | 'tea
 
 const styles = StyleSheet.create({
   bar: { width: '100%', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.surface },
-  tabs: { width: '100%', maxWidth: 760, minHeight: 64, flexDirection: 'row', alignSelf: 'center', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 8 },
-  tab: { minWidth: 60, minHeight: 58, flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 14 },
+  tabs: { width: '100%', maxWidth: 760, minHeight: 61, flexDirection: 'row', alignSelf: 'center', alignItems: 'center', paddingHorizontal: 5, gap: 2 },
+  tab: { minWidth: 0, minHeight: 54, flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 12, paddingHorizontal: 1 },
+  tabSelected: { backgroundColor: '#f6f9f6' },
+  indicator: { minWidth: 40, alignItems: 'center', borderRadius: 99 },
+  indicatorSelected: { backgroundColor: '#dcecdf' },
+  reportIndicator: { backgroundColor: colors.amberSoft },
   tabPressed: { backgroundColor: colors.surfaceSoft },
   glyphBox: { width: 29, height: 29, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-  glyphBoxActive: { backgroundColor: '#e9eee7' },
   gridGlyph: { width: 17, height: 17, flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
   gridCell: { width: 7, height: 7, borderWidth: 1.7, borderColor: colors.muted, borderRadius: 2 },
   glyphActive: { borderColor: colors.forest, backgroundColor: colors.forest },
@@ -108,6 +113,6 @@ const styles = StyleSheet.create({
   profileHead: { width: 6, height: 6, borderWidth: 1.3, borderColor: colors.muted, borderRadius: 99 },
   profileBody: { width: 11, height: 5, marginTop: 2, borderWidth: 1.2, borderColor: colors.muted, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottomWidth: 0 },
   profileShapeActive: { borderColor: colors.white },
-  tabLabel: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  tabLabel: { color: colors.body, fontSize: 10, fontWeight: '700', textAlign: 'center' },
   tabLabelActive: { color: colors.forest, fontWeight: '900' },
 });

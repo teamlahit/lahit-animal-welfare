@@ -58,11 +58,7 @@ export default function AdoptionScreen() {
       <WorkspaceHeader title="Adoption" backLabel="Back to home" onBack={() => router.canGoBack() ? router.back() : router.replace('/')} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={workspaceHeading.title}>Animals for adoption</Text>
-        <Text style={workspaceHeading.subtitle}>Apply for an available animal or ask the LAHIT team about adoption.</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/adoption/apply')} style={styles.enquiry}>
-          <Text style={styles.enquiryText}>Send a general adoption enquiry</Text>
-        </Pressable>
-
+        <Text style={workspaceHeading.subtitle}>Meet the animals looking for a home.</Text>
         {loading ? <ActivityIndicator color={colors.forest} style={styles.loader} /> : error ? (
           <View style={[styles.card, styles.details]}>
             <Text accessibilityRole="alert" style={styles.copy}>{error}</Text>
@@ -94,6 +90,10 @@ export default function AdoptionScreen() {
             <Text style={styles.empty}>There are no animals listed right now. You can still send a general enquiry.</Text>
           </View>
         )}
+        <Pressable accessibilityRole="button" onPress={() => router.push('/adoption/apply')} style={styles.generalEnquiry}>
+          <Text style={styles.enquiryText}>Send a general adoption enquiry</Text>
+        </Pressable>
+
       </ScrollView>
     </SafeAreaView>
   );
@@ -102,6 +102,7 @@ export default function AdoptionScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: workspace.gutter, paddingBottom: 32 },
+  generalEnquiry: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 12 },
   enquiry: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, marginTop: 12, borderWidth: 1, borderColor: colors.forest, borderRadius: 12 },
   enquiryText: { color: colors.forest, fontSize: 13, fontWeight: '800', textAlign: 'center' },
   loader: { marginTop: 24 },

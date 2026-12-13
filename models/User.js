@@ -24,6 +24,7 @@ const UserSchema = new mongoose.Schema({
     default: 'admin',
   },
   mobileCapabilities: { type: [String], default: [] },
+  mobileAvatar: { type: String, select: false },
   isActive: { type: Boolean, default: true },
   mobileSessionVersion: { type: Number, default: 0 },
   createdAt: {

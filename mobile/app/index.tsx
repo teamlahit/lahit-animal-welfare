@@ -9,9 +9,9 @@ import { useSession } from '../lib/session';
 
 const portrait = require('../assets/rescue-portrait.webp');
 const services = [
-  { label: 'Adopt', route: '/adoption', glyph: '⌂' },
-  { label: 'Volunteer', route: '/volunteer', glyph: null },
-  { label: 'Donate', route: '/donate', glyph: '♡' },
+  { label: 'Find a pet', accessibilityLabel: 'Adopt an animal', route: '/adoption', glyph: '⌂' },
+  { label: 'Volunteer', accessibilityLabel: 'Volunteer', route: '/volunteer', glyph: null },
+  { label: 'Donate', accessibilityLabel: 'Donate', route: '/donate', glyph: '♡' },
 ] as const;
 
 export default function IndexScreen() {
@@ -19,7 +19,7 @@ export default function IndexScreen() {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const compact = width < 360 || height < 760;
-  const photoHeight = Math.max(162, Math.min(350, Math.min(width - 36, (height - 270) * 0.65)));
+  const photoHeight = Math.max(162, Math.min(320, width - 36, (height - 360) * 0.72));
 
   useFocusEffect(useCallback(() => {
     if (Platform.OS === 'web') return;
@@ -88,11 +88,11 @@ export default function IndexScreen() {
         </View>
 
         <View style={styles.services}>
-          {services.map(({ label, route, glyph }, index) => (
+          {services.map(({ label, accessibilityLabel, route, glyph }, index) => (
             <Pressable
               key={route}
               accessibilityRole="button"
-              accessibilityLabel={label === 'Adopt' ? 'Adopt an animal' : label}
+              accessibilityLabel={accessibilityLabel}
               onPress={() => router.push(route)}
               style={({ pressed }) => [styles.service, index > 0 && styles.serviceDivider, pressed && styles.servicePressed]}
             >

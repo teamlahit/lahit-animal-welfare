@@ -249,13 +249,12 @@ export default function ReportRescueScreen() {
           onUsePhoto={(picture) => acceptPhoto({ ...picture, mimeType: picture.uri.match(/^data:(image\/[^;,]+)[;,]/)?.[1] || 'image/jpeg' })}
         />
       ) : null}
-      {isGuest ? <WorkspaceHeader title="Rescue report" backLabel="Back to home" onBack={closeReport} /> : <WorkspaceHeader />}
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {isGuest ? <WorkspaceHeader title="Rescue report" backLabel="Back to home" onBack={closeReport} /> : <WorkspaceHeader title="Rescue report" />}
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ android: 'height', ios: 'padding' })}>
         <ScrollView contentContainerStyle={[styles.content, isWide && styles.contentWide]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.heading}>
-            <Text style={workspaceHeading.eyebrow}>RESCUE INTAKE</Text>
-            <Text accessibilityRole="header" style={workspaceHeading.title}>Report an animal in need</Text>
-            <Text style={workspaceHeading.subtitle}>Share a clear landmark and callback number so the LAHIT team can review the report.</Text>
+            <Text accessibilityRole="header" style={workspaceHeading.title}>Tell us what happened</Text>
+            <Text style={workspaceHeading.subtitle}>A clear landmark and a callback number help the rescue team follow up.</Text>
           </View>
 
           <View style={styles.notice}>
@@ -264,10 +263,9 @@ export default function ReportRescueScreen() {
           </View>
 
           <View style={styles.formCard}>
-            <Text style={styles.requiredHint}>* Required to send this report</Text>
-            <View style={styles.sectionHeading}>
+            <View>
               <Text style={styles.sectionTitle}>Rescue details</Text>
-              <Text style={styles.sectionHint}>Tell us what is happening and where.</Text>
+              <Text style={styles.sectionHint}>Fields marked * are required.</Text>
             </View>
             <Text style={styles.label}>Animal type *</Text>
             <View style={styles.chipRow}>
@@ -279,7 +277,7 @@ export default function ReportRescueScreen() {
             </View>
 
             <Text style={styles.label}>Landmark or exact location *</Text>
-            <TextInput accessibilityLabel="Landmark or exact location" value={location} onChangeText={setLocation} maxLength={500} placeholder="Area, street, nearby shop, or a Maps link" placeholderTextColor={colors.muted} style={styles.input} />
+            <TextInput accessibilityLabel="Landmark or exact location" value={location} onChangeText={setLocation} maxLength={500} placeholder="e.g. Near the bus stand" placeholderTextColor={colors.muted} style={styles.input} />
 
             {status === 'signedIn' ? <>
               <Text style={styles.label}>Coordinates (optional)</Text>
@@ -297,22 +295,9 @@ export default function ReportRescueScreen() {
             <Text style={styles.label}>What happened? *</Text>
             <TextInput accessibilityLabel="What happened?" value={description} onChangeText={setDescription} multiline maxLength={5000} placeholder="Describe the animal’s condition and what help is needed." placeholderTextColor={colors.muted} style={[styles.input, styles.descriptionInput]} />
 
-            <View style={styles.sectionDivider} />
-            <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>Your contact details</Text>
-              <Text style={styles.sectionHint}>The team may need to reach you about this report.</Text>
-            </View>
-            <Text style={styles.label}>Your name *</Text>
-            <TextInput accessibilityLabel="Your name" value={reporterName} onChangeText={setReporterName} autoCapitalize="words" autoComplete="name" maxLength={160} placeholder="Name for the rescue team" placeholderTextColor={colors.muted} style={styles.input} />
-
-            <Text style={styles.label}>Callback phone *</Text>
-            <TextInput accessibilityLabel="Callback phone" value={phone} onChangeText={setPhone} autoComplete="tel" keyboardType="phone-pad" maxLength={40} placeholder="Phone number the team can call" placeholderTextColor={colors.muted} style={styles.input} />
-
-            <Text style={styles.label}>Email <Text style={styles.optionalLabel}>OPTIONAL</Text></Text>
-            <TextInput accessibilityLabel="Email (optional)" value={reporterEmail} onChangeText={setReporterEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={254} placeholder="you@example.com" placeholderTextColor={colors.muted} style={styles.input} />
-
-            <View style={styles.sectionDivider} />
-            <View style={styles.sectionHeading}>
+          </View>
+          <View style={styles.formCard}>
+            <View>
               <Text style={styles.sectionTitle}>Add a photo</Text>
               <Text style={styles.sectionHint}>Optional, but a clear photo can help the team assess the situation.</Text>
             </View>
@@ -336,17 +321,30 @@ export default function ReportRescueScreen() {
                 </Pressable>
               </View>
             ) : null}
-
-            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-
-            <Pressable accessibilityRole="button" disabled={submitting || photoBusy || status === 'loading'} onPress={() => void submit()} style={({ pressed }) => [styles.submitButton, pressed && styles.submitPressed, (submitting || photoBusy) && styles.submitDisabled]}>
-              {submitting || photoBusy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.submitText}>Send rescue report</Text>}
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={submitting} onPress={closeReport} style={styles.cancelButton}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
           </View>
-          <Text style={styles.footer}>LAHIT Animal Welfare Group</Text>
+          <View style={styles.formCard}>
+            <View>
+              <Text style={styles.sectionTitle}>Your contact details</Text>
+              <Text style={styles.sectionHint}>The team may need to reach you about this report.</Text>
+            </View>
+            <Text style={styles.label}>Your name *</Text>
+            <TextInput accessibilityLabel="Your name" value={reporterName} onChangeText={setReporterName} autoCapitalize="words" autoComplete="name" maxLength={160} placeholder="Name for the rescue team" placeholderTextColor={colors.muted} style={styles.input} />
+
+            <Text style={styles.label}>Callback phone *</Text>
+            <TextInput accessibilityLabel="Callback phone" value={phone} onChangeText={setPhone} autoComplete="tel" keyboardType="phone-pad" maxLength={40} placeholder="Phone number the team can call" placeholderTextColor={colors.muted} style={styles.input} />
+
+            <Text style={styles.label}>Email <Text style={styles.optionalLabel}>optional</Text></Text>
+            <TextInput accessibilityLabel="Email (optional)" value={reporterEmail} onChangeText={setReporterEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={254} placeholder="you@example.com" placeholderTextColor={colors.muted} style={styles.input} />
+          </View>
+
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+
+          <Pressable accessibilityRole="button" disabled={submitting || photoBusy || status === 'loading'} onPress={() => void submit()} style={({ pressed }) => [styles.submitButton, pressed && styles.submitPressed, (submitting || photoBusy) && styles.submitDisabled]}>
+            {submitting || photoBusy ? <ActivityIndicator color={colors.white} /> : <Text style={styles.submitText}>Send rescue report</Text>}
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={submitting} onPress={closeReport} style={styles.cancelButton}>
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
       {status === 'signedIn' ? <BottomNav active="report" /> : null}
@@ -359,28 +357,25 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 32 },
   contentWide: { maxWidth: 820, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 44 },
-  heading: { marginBottom: 16 },
+  heading: { marginBottom: 12 },
   notice: { marginBottom: 14, padding: 14, borderWidth: 1, borderColor: '#ead3c5', borderRadius: 16, backgroundColor: '#fff8f2' },
-  noticeTitle: { color: '#8d5239', fontSize: 12, fontWeight: '900' },
-  noticeBody: { marginTop: 4, color: colors.body, fontSize: 11, lineHeight: 17 },
-  formCard: { padding: 20, borderWidth: 1, borderColor: colors.border, borderRadius: workspace.cardRadius, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
-  requiredHint: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  sectionHeading: { marginTop: 16 },
+  noticeTitle: { color: '#8d5239', fontSize: 14, fontWeight: '800' },
+  noticeBody: { marginTop: 4, color: colors.body, fontSize: 13, lineHeight: 19 },
+  formCard: { marginBottom: 10, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: workspace.cardRadius, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   reference: { marginTop: 16, color: colors.ink, fontSize: 14, fontWeight: '800' },
   sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '900' },
   sectionHint: { marginTop: 3, color: colors.muted, fontSize: 12, lineHeight: 18 },
-  sectionDivider: { height: StyleSheet.hairlineWidth, marginTop: 21, backgroundColor: colors.border },
-  label: { marginTop: 15, marginBottom: 7, color: colors.ink, fontSize: 11, fontWeight: '900' },
-  optionalLabel: { color: colors.muted, fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
+  label: { marginTop: 15, marginBottom: 7, color: colors.ink, fontSize: 14, fontWeight: '700' },
+  optionalLabel: { color: colors.muted, fontSize: 11, fontWeight: '600' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
+  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
   chipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
-  chipText: { color: colors.body, fontSize: 11, fontWeight: '700' },
+  chipText: { color: colors.body, fontSize: 13, fontWeight: '700' },
   chipTextSelected: { color: colors.white },
-  input: { minHeight: 48, paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa', color: colors.ink, fontSize: 13 },
+  input: { minHeight: 48, paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa', color: colors.ink, fontSize: 15 },
   coordinateRow: { flexDirection: 'row', gap: 9 },
   coordinateInput: { flex: 1, minWidth: 0 },
-  helper: { marginTop: 6, color: colors.muted, fontSize: 10, lineHeight: 15 },
+  helper: { marginTop: 6, color: colors.muted, fontSize: 12, lineHeight: 18 },
   locationButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.forest, borderRadius: 13 },
   locationButtonText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
   photoActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
@@ -398,8 +393,7 @@ const styles = StyleSheet.create({
   submitButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 18, borderRadius: 14, backgroundColor: colors.forest },
   submitPressed: { backgroundColor: colors.forestDeep },
   submitDisabled: { opacity: 0.6 },
-  submitText: { color: colors.white, fontSize: 13, fontWeight: '900' },
+  submitText: { color: colors.white, fontSize: 15, fontWeight: '900' },
   cancelButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   cancelText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  footer: { marginTop: 18, color: colors.muted, fontSize: 10, textAlign: 'center' },
 });

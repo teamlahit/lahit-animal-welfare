@@ -13,9 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
+import SegmentedFilter from '../../components/SegmentedFilter';
 import StatusBadge, { statusLabel } from '../../components/StatusBadge';
-import { colors, workspace, workspaceHeading } from '../../components/theme';
-import { useSession, type MobileUser } from '../../lib/session';
+import { colors, workspace } from '../../components/theme';
+import { useSession } from '../../lib/session';
 
 type Report = {
   id: string;
@@ -31,19 +32,14 @@ type StatusFilter = 'all' | 'open' | 'closed';
 type VolunteerCaseView = 'open' | 'submitted';
 
 const filters: Array<{ key: StatusFilter; label: string }> = [
-  { key: 'open', label: 'Open cases' },
-  { key: 'closed', label: 'Closed cases' },
-  { key: 'all', label: 'All cases' },
+  { key: 'open', label: 'Open' },
+  { key: 'closed', label: 'Closed' },
+  { key: 'all', label: 'All' },
 ];
-
-function roleTitle(user: MobileUser | null, view: VolunteerCaseView) {
-  return user?.role === 'volunteer' ? (view === 'submitted' ? 'My reports' : 'Open cases') : 'Rescue inbox';
-}
-
-function firstName(name?: string, email?: string) {
-  const value = name?.trim() || email?.split('@')[0] || 'there';
-  return value.split(/\s+/)[0];
-}
+const volunteerViews: Array<{ key: VolunteerCaseView; label: string }> = [
+  { key: 'open', label: 'Open cases' },
+  { key: 'submitted', label: 'My reports' },
+];
 
 function dateLabel(value: string) {
   const date = new Date(value);
@@ -61,7 +57,6 @@ export default function CasesScreen() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
   const [volunteerView, setVolunteerView] = useState<VolunteerCaseView>('open');
-  const [filterOpen, setFilterOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -107,7 +102,6 @@ export default function CasesScreen() {
     if (view === volunteerView) return;
     setVolunteerView(view);
     setStatusFilter(view === 'open' ? 'open' : 'all');
-    setFilterOpen(false);
   }
 
   function openReport(report: Report) {
@@ -123,99 +117,30 @@ export default function CasesScreen() {
         style={({ pressed }) => [styles.reportCard, isWide && styles.reportCardWide, pressed && styles.reportPressed]}
       >
         <View style={styles.reportHeading}>
-          <View style={styles.animalGroup}>
-            <View style={styles.animalMark}><Text style={styles.animalInitial}>{item.animalType?.trim().charAt(0).toUpperCase() || 'R'}</Text></View>
-            <View style={styles.animalTextGroup}>
-              <Text style={styles.animalTitle}>{item.animalType} rescue</Text>
-            </View>
-          </View>
+          <Text style={styles.animalTitle}>{item.animalType || 'Animal'} rescue</Text>
           <StatusBadge status={item.status} />
         </View>
-        <View style={styles.locationRow}>
-          <Text style={styles.locationPin}>⌖</Text>
-          <Text style={styles.location} numberOfLines={1}>{item.location || 'Location not provided'}</Text>
-        </View>
+        <Text style={styles.location} numberOfLines={2}>{item.location || 'Location not provided'}</Text>
         <Text style={styles.description} numberOfLines={2}>{item.description || 'No description provided.'}</Text>
         <View style={styles.cardAction}>
           <Text style={styles.reportDate}>Reported {dateLabel(item.createdAt)}</Text>
-          <View style={styles.openCaseAction}>
-            <Text style={styles.cardActionText}>Open case</Text>
-            <Text style={styles.cardArrow}>›</Text>
-          </View>
+          <Text accessible={false} style={styles.cardArrow}>›</Text>
         </View>
       </Pressable>
     );
   }
 
-  const greeting = user?.role === 'volunteer'
-    ? volunteerView === 'submitted' ? 'Reports you’ve sent to the LAHIT team.' : 'Choose an open rescue and help where you can.'
-    : `Welcome, ${firstName(user?.name, user?.email)}. Review open rescue reports.`;
-
   return (
     <SafeAreaView style={styles.page}>
-      <WorkspaceHeader />
-
-      <View style={[styles.heading, isWide && styles.headingWide]}>
-        <View style={styles.headingCopy}>
-          <Text style={[workspaceHeading.eyebrow, isWide && styles.roleLabelWide]}>{user?.role === 'volunteer' ? 'VOLUNTEER SPACE' : 'ADMIN SPACE'}</Text>
-          <Text accessibilityRole="header" style={[workspaceHeading.title, isWide && styles.titleWide]}>{roleTitle(user, volunteerView)}</Text>
-          <Text style={[workspaceHeading.subtitle, isWide && styles.greetingWide]}>{greeting}</Text>
-        </View>
-        <View style={[styles.headingActions, isWide && styles.headingActionsWide]}>
-          {user ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push('/report')} style={({ pressed }) => [styles.reportCta, isWide && styles.reportCtaWide, pressed && styles.reportCtaPressed]}>
-              <Text style={[styles.reportCtaPlus, isWide && styles.reportCtaPlusWide]}>＋</Text>
-              <Text style={[styles.reportCtaText, isWide && styles.reportCtaTextWide]}>Report a rescue</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
+      <WorkspaceHeader title={user?.role === 'volunteer' ? 'Rescue cases' : 'Rescue inbox'} />
 
       <View style={[styles.filterSection, isWide && styles.filterSectionWide]}>
         {user?.role === 'volunteer' ? (
-          <View style={[styles.viewToggle, isWide && styles.viewToggleWide]}>
-            {(['open', 'submitted'] as VolunteerCaseView[]).map((view) => {
-              const selected = volunteerView === view;
-              return (
-                <Pressable key={view} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => selectVolunteerView(view)} style={[styles.viewOption, selected && styles.viewOptionSelected]}>
-                  <Text style={[styles.viewOptionText, selected && styles.viewOptionTextSelected]}>{view === 'open' ? 'Open cases' : 'My reports'}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SegmentedFilter label="Rescue views" options={volunteerViews} value={volunteerView} onChange={selectVolunteerView} />
         ) : null}
-        {showStatusFilter ? <View style={[styles.statusFilterWrap, isWide && styles.statusFilterWrapWide]}>
-          <Text style={styles.statusFilterLabel}>FILTER CASES</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Filter cases: ${filters.find((filter) => filter.key === statusFilter)?.label || 'All cases'}`}
-            accessibilityState={{ expanded: filterOpen }}
-            onPress={() => setFilterOpen((open) => !open)}
-            style={({ pressed }) => [styles.statusSelect, pressed && styles.statusSelectPressed]}
-          >
-            <Text style={styles.statusSelectText}>{filters.find((filter) => filter.key === statusFilter)?.label || 'All cases'}</Text>
-            <Text style={styles.statusSelectArrow}>{filterOpen ? '⌃' : '⌄'}</Text>
-          </Pressable>
-          {filterOpen ? (
-            <View style={styles.filterMenu}>
-              {filters.map((filter) => {
-                const selected = filter.key === statusFilter;
-                return (
-                  <Pressable
-                    key={filter.key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => { setStatusFilter(filter.key); setFilterOpen(false); }}
-                    style={[styles.filterMenuItem, selected && styles.filterMenuItemSelected]}
-                  >
-                    <Text style={[styles.filterMenuText, selected && styles.filterMenuTextSelected]}>{filter.label}</Text>
-                    {selected ? <Text style={styles.filterMenuCheck}>✓</Text> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </View> : null}
+        {showStatusFilter ? (
+          <SegmentedFilter label="Case status" options={filters} value={statusFilter} onChange={setStatusFilter} />
+        ) : null}
       </View>
 
       {loading ? (
@@ -287,68 +212,26 @@ export default function CasesScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  heading: { paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 12 },
-  headingWide: { width: '100%', maxWidth: 1240, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 24, marginTop: 26, marginBottom: 20, paddingHorizontal: 30, paddingTop: 27, paddingBottom: 27, borderRadius: 24, backgroundColor: colors.forestDeep },
-  headingCopy: { flex: 1, minWidth: 0 },
-  roleLabelWide: { color: '#dce9df' },
-  titleWide: { color: colors.white, fontSize: 34, letterSpacing: -1.2 },
-  greetingWide: { color: '#d1dfd5', fontSize: 14, lineHeight: 21 },
-  headingActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  headingActionsWide: { justifyContent: 'flex-end', marginTop: 0 },
-  reportCta: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12, borderRadius: 13, backgroundColor: colors.forest },
-  reportCtaWide: { flex: 0, minWidth: 160, minHeight: 48, backgroundColor: colors.white },
-  reportCtaPressed: { opacity: 0.86 },
-  reportCtaPlus: { color: colors.white, fontSize: 18, fontWeight: '700' },
-  reportCtaPlusWide: { color: colors.forest },
-  reportCtaText: { color: colors.white, fontSize: 12, fontWeight: '900' },
-  reportCtaTextWide: { color: colors.forest },
-  filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingBottom: 12 },
-  filterSectionWide: { flexDirection: 'row', alignItems: 'flex-end', gap: 16, paddingHorizontal: 38 },
-  viewToggle: { flexDirection: 'row', alignSelf: 'flex-start', marginHorizontal: 20, marginBottom: 15, padding: 4, borderRadius: 14, backgroundColor: colors.surfaceSoft },
-  viewToggleWide: { marginHorizontal: 0, marginBottom: 0 },
-  viewOption: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10 },
-  viewOptionSelected: { backgroundColor: colors.surface },
-  viewOptionText: { color: colors.muted, fontSize: 11, fontWeight: '800' },
-  viewOptionTextSelected: { color: colors.forest },
-  statusFilterWrap: { marginHorizontal: 20 },
-  statusFilterWrapWide: { width: 270, marginHorizontal: 0 },
-  statusFilterLabel: { marginBottom: 6, color: colors.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  statusSelect: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surface },
-  statusSelectPressed: { backgroundColor: colors.surfaceSoft },
-  statusSelectText: { color: colors.ink, fontSize: 13, fontWeight: '800' },
-  statusSelectArrow: { color: colors.forest, fontSize: 20, lineHeight: 22 },
-  filterMenu: { marginTop: 7, padding: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  filterMenuItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 11 },
-  filterMenuItemSelected: { backgroundColor: colors.surfaceSoft },
-  filterMenuText: { color: colors.body, fontSize: 12, fontWeight: '700' },
-  filterMenuTextSelected: { color: colors.forest, fontWeight: '900' },
-  filterMenuCheck: { color: colors.forest, fontSize: 15, fontWeight: '900' },
+  filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', gap: 8, paddingHorizontal: workspace.gutter, paddingTop: 14, paddingBottom: 4 },
+  filterSectionWide: { paddingHorizontal: 38 },
   listContent: { paddingHorizontal: workspace.gutter, paddingTop: 7, paddingBottom: 26 },
   listContentWide: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 38, paddingTop: 8, paddingBottom: 36 },
   columnWrapper: { gap: 14 },
   emptyContent: { flexGrow: 1, paddingHorizontal: workspace.gutter, paddingTop: 7, paddingBottom: 26 },
-  listHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9, paddingHorizontal: 2 },
+  listHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4, paddingHorizontal: 2 },
   listCount: { color: colors.ink, fontSize: 13, fontWeight: '900' },
   refreshButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
   refreshLabel: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   listFooter: { paddingVertical: 18 },
-  reportCard: { marginBottom: 10, padding: 17, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
-  reportCardWide: { flex: 1, minWidth: 0, minHeight: 190, marginBottom: 14, padding: 20, borderRadius: 22 },
+  reportCard: { marginBottom: 10, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: workspace.cardRadius, backgroundColor: colors.surface },
+  reportCardWide: { flex: 1, minWidth: 0, minHeight: 145, marginBottom: 14, padding: 20, borderRadius: 22 },
   reportPressed: { opacity: 0.88, transform: [{ scale: 0.995 }] },
   reportHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
-  animalGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  animalMark: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#e8f0e9' },
-  animalInitial: { color: colors.forest, fontSize: 17, fontWeight: '900' },
-  animalTextGroup: { flex: 1 },
-  animalTitle: { color: colors.ink, fontSize: 15, fontWeight: '900' },
-  reportDate: { color: colors.muted, fontSize: 10, fontWeight: '600' },
-  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 13 },
-  locationPin: { color: colors.terracotta, fontSize: 15, fontWeight: '900' },
-  location: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '800' },
-  description: { marginTop: 9, color: colors.body, fontSize: 13, lineHeight: 20 },
-  cardAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  openCaseAction: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  cardActionText: { color: colors.forest, fontSize: 11, fontWeight: '900' },
+  animalTitle: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  reportDate: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  location: { marginTop: 5, color: colors.forestDeep, fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  description: { marginTop: 5, color: colors.body, fontSize: 14, lineHeight: 20 },
+  cardAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 9 },
   cardArrow: { marginTop: -1, color: colors.forest, fontSize: 19, lineHeight: 19 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 26 },
   loadingText: { color: colors.body, fontSize: 13, fontWeight: '600' },

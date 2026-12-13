@@ -12,8 +12,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
+import SegmentedFilter from '../components/SegmentedFilter';
 import WorkspaceHeader from '../components/WorkspaceHeader';
-import { colors, workspace, workspaceHeading } from '../components/theme';
+import { colors, workspace } from '../components/theme';
 import { confirmAction } from '../lib/confirmAction';
 import { useSession } from '../lib/session';
 
@@ -36,7 +37,7 @@ type AccessFilter = 'all' | 'active' | 'deactivated';
 type VolunteerAction = 'approve' | 'reject' | 'resend_invite' | 'deactivate' | 'restore';
 
 const volunteerGroups: Array<{ key: VolunteerGroup; label: string; empty: string }> = [
-  { key: 'review', label: 'Needs review', empty: 'No applications to review' },
+  { key: 'review', label: 'Review', empty: 'No applications to review' },
   { key: 'approved', label: 'Approved', empty: 'No approved volunteers' },
   { key: 'rejected', label: 'Rejected', empty: 'No rejected applications' },
 ];
@@ -179,43 +180,18 @@ export default function VolunteersScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <WorkspaceHeader />
-      <View style={[styles.heading, isWide && styles.headingWide]}>
-        <Text accessibilityRole="header" style={workspaceHeading.title}>Volunteers</Text>
-        <Text style={workspaceHeading.subtitle}>Review applications and manage access to LAHIT Connect.</Text>
-      </View>
+      <WorkspaceHeader title="Volunteers" />
       {error ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void loadApplications(true)}><Text style={styles.retry}>Retry</Text></Pressable></View> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
       <View style={styles.filterSection}>
-        <View style={styles.filterRow}>
-          {volunteerGroups.map((filter) => {
-            const selected = filter.key === group;
-            return (
-              <Pressable
-                key={filter.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={filter.label}
-                onPress={() => setGroup(filter.key)}
-                style={[styles.filterChip, selected && styles.filterChipSelected]}
-              >
-                <Text style={[styles.filterText, selected && styles.filterTextSelected]}>{filter.label}</Text>
-                {!loading ? <Text style={[styles.filterCount, selected && styles.filterCountSelected]}>{groups[filter.key].length}</Text> : null}
-              </Pressable>
-            );
-          })}
-        </View>
+        <SegmentedFilter
+          label="Application status"
+          options={volunteerGroups.map((filter) => ({ ...filter, count: loading ? undefined : groups[filter.key].length }))}
+          value={group}
+          onChange={setGroup}
+        />
         {group === 'approved' ? (
-          <View style={styles.accessRow}>
-            {accessFilters.map((filter) => {
-              const selected = filter.key === accessFilter;
-              return (
-                <Pressable key={filter.key} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setAccessFilter(filter.key)} style={[styles.accessChip, selected && styles.accessSelected]}>
-                  <Text style={[styles.accessText, selected && styles.accessTextSelected]}>{filter.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SegmentedFilter label="Account access" options={accessFilters} value={accessFilter} onChange={setAccessFilter} />
         ) : null}
         {!loading ? <Text style={styles.resultCount}>{visibleApplications.length} {visibleApplications.length === 1 ? 'application' : 'applications'}</Text> : null}
       </View>
@@ -242,7 +218,7 @@ export default function VolunteersScreen() {
                   </View>
                 </View>
                 <View style={styles.badges}>
-                  <View style={[styles.statusPill, { backgroundColor: `${statusColor(item.status)}16` }]}><Text style={[styles.statusText, { color: statusColor(item.status) }]}>{item.status.toUpperCase()}</Text></View>
+                  <View style={[styles.statusPill, { backgroundColor: `${statusColor(item.status)}16` }]}><Text style={[styles.statusText, { color: statusColor(item.status) }]}>{item.status === 'pending' ? 'Awaiting review' : item.status === 'contacted' ? 'Contacted' : item.status === 'approved' ? 'Approved' : 'Rejected'}</Text></View>
                   {item.status === 'approved' ? (
                     <View style={[styles.statusPill, item.accountActive ? styles.activePill : styles.inactivePill]}>
                       <Text style={[styles.statusText, item.accountActive ? styles.activeText : styles.inactiveText]}>
@@ -297,28 +273,14 @@ function ActionButton({ label, onPress, disabled, primary, destructive }: { labe
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  heading: { paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 16 },
-  headingWide: { width: '100%', maxWidth: 1250, alignSelf: 'center', paddingHorizontal: 34, paddingTop: 30, paddingBottom: 22 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { marginTop: 12, color: colors.body, fontSize: 14, fontWeight: '600' },
-  filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingBottom: 10 },
-  filterRow: { flexDirection: 'row', gap: 6, paddingHorizontal: workspace.gutter },
-  filterChip: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3, padding: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
-  filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
-  filterText: { color: colors.body, fontSize: 11, fontWeight: '700', textAlign: 'center' },
-  filterTextSelected: { color: colors.white },
-  filterCount: { minWidth: 17, overflow: 'hidden', borderRadius: 99, paddingHorizontal: 4, paddingVertical: 1, color: colors.body, backgroundColor: colors.surfaceSoft, fontSize: 9, fontWeight: '900', textAlign: 'center' },
-  filterCountSelected: { color: colors.forest, backgroundColor: colors.white },
-  accessRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: workspace.gutter, marginTop: 5 },
-  accessChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 8 },
-  accessSelected: { backgroundColor: colors.surfaceSoft },
-  accessText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  accessTextSelected: { color: colors.forest },
-  resultCount: { marginHorizontal: 20, marginTop: 8, color: colors.muted, fontSize: 10, fontWeight: '700' },
+  filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', gap: 8, paddingHorizontal: workspace.gutter, paddingTop: 14, paddingBottom: 10 },
+  resultCount: { marginHorizontal: 2, color: colors.muted, fontSize: 12, fontWeight: '700' },
   list: { paddingHorizontal: workspace.gutter, paddingBottom: 28, gap: 12 },
   listWide: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 34, paddingBottom: 40, gap: 14 },
   columnWrapper: { gap: 14 },
-  emptyList: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingBottom: 28 },
+  emptyList: { flexGrow: 1, paddingHorizontal: 22, paddingBottom: 28 },
   card: { padding: 18, borderRadius: workspace.cardRadius, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   cardWide: { flex: 1, minWidth: 0, marginBottom: 2, padding: 21 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -326,7 +288,7 @@ const styles = StyleSheet.create({
   avatarText: { color: colors.forest, fontSize: 17, fontWeight: '900' },
   identity: { flex: 1, minWidth: 0 },
   name: { color: colors.ink, fontSize: 16, fontWeight: '800' },
-  email: { marginTop: 3, color: colors.body, fontSize: 12 },
+  email: { marginTop: 3, color: colors.body, fontSize: 13 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   statusPill: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 9, paddingVertical: 6 },
   statusText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.45 },

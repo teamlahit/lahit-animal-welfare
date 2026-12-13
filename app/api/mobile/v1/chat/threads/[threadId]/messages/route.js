@@ -2,21 +2,25 @@ import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import MobileChatMessage from '@/models/MobileChatMessage';
+import User from '@/models/User';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
 import { canReadChatThread } from '@/lib/mobile-chat';
 import { publishChatUpdate } from '@/lib/mobile-chat-realtime';
 import { mobilePushConfigured } from '@/lib/fcm';
 import { enqueueMobilePush, prepareMobilePush, scheduleMobilePush } from '@/lib/mobile-push';
+import { mobileAvatarUrl } from '@/lib/mobile-avatar';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-function publicMessage(message) {
+function publicMessage(message, profile) {
+  const name = profile?.name || message.authorName;
   return {
     id: String(message._id),
     authorId: String(message.authorUserId),
-    authorName: message.authorName,
+    authorName: /^[^\s@]+@[^\s@]+$/.test(name || '') ? 'LAHIT team member' : name || 'LAHIT team member',
+    authorAvatarUrl: profile?.avatarUrl ?? null,
     authorRole: message.authorRole,
     text: message.text,
     createdAt: message.createdAt,
@@ -51,7 +55,12 @@ export async function GET(request, { params }) {
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .lean();
-    return mobileJson({ success: true, data: newestFirst.reverse().map(publicMessage) });
+    const authorIds = [...new Set(newestFirst.map((message) => String(message.authorUserId)))];
+    const authors = await User.find({ _id: { $in: authorIds } }).select('_id name +mobileAvatar').lean();
+    const authorsById = new Map(authors.map((author) => [String(author._id), {
+      name: author.name, avatarUrl: mobileAvatarUrl(author.mobileAvatar),
+    }]));
+    return mobileJson({ success: true, data: newestFirst.reverse().map((message) => publicMessage(message, authorsById.get(String(message.authorUserId)))) });
   } catch {
     return mobileServerError();
   }
@@ -88,7 +97,7 @@ export async function POST(request, { params }) {
           $setOnInsert: {
             threadId,
             authorUserId: auth.user._id,
-            authorName: auth.user.name || auth.user.email,
+            authorName: auth.user.name || 'LAHIT team member',
             authorRole: auth.user.role,
             idempotencyKey,
             payloadHash,

@@ -62,7 +62,7 @@ export default function AdoptionApplicationScreen() {
   return (
     <SafeAreaView style={styles.page}>
       <WorkspaceHeader title="Adoption enquiry" backLabel="Back to adoption listings" onBack={backToAdoption} />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ android: 'height', ios: 'padding' })}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {submitted ? (
             <>

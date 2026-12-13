@@ -4,6 +4,8 @@ import * as ImagePicker from 'expo-image-picker';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Linking,
   Pressable,
   ScrollView,
@@ -244,6 +246,7 @@ export default function CaseDetailScreen() {
     <SafeAreaView style={styles.page}>
       <WorkspaceHeader title="Case details" backLabel="Back to cases" onBack={backToCases} />
 
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ android: 'height', ios: 'padding' })}>
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.forest} />
@@ -283,19 +286,6 @@ export default function CaseDetailScreen() {
               ) : null}
             </View>
           </View>
-          {report.allowedActions?.includes('close') ? (
-            <View style={styles.infoCard}>
-              <Text style={styles.sectionEyebrow}>STAFF ACTION</Text>
-              <Text style={styles.sectionTitle}>Close this case</Text>
-              <Text style={styles.formHint}>This removes the case from the open list. Volunteers will no longer see the reporter’s contact details.</Text>
-              {actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
-              <View style={styles.actionButtons}>
-                <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('Close this case?', 'Volunteers will no longer see this case as open or have access to the reporter’s contact details.', 'Close case', () => void performAction('close'), true)} style={[styles.primaryButton, actionBusy && styles.buttonDisabled]}>
-                  <Text style={styles.primaryButtonText}>{actionBusy ? 'Closing…' : 'Close case'}</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
           {user?.role === 'volunteer' && ['resolved', 'dismissed', 'duplicate'].includes(report.status) && !report.reporter ? (
             <View style={styles.closedNotice}>
               <Text style={styles.closedNoticeTitle}>This case is closed</Text>
@@ -304,7 +294,6 @@ export default function CaseDetailScreen() {
           ) : null}
 
           <View style={styles.infoCard}>
-            <Text style={styles.sectionEyebrow}>REPORT</Text>
             <Text style={styles.sectionTitle}>What happened</Text>
             <Text style={styles.description}>{report.description?.trim() || 'No description was provided.'}</Text>
             {report.evidenceImages?.length ? (
@@ -327,7 +316,6 @@ export default function CaseDetailScreen() {
 
           {report.reporter ? (
             <View style={styles.infoCard}>
-              <Text style={styles.sectionEyebrow}>CONTACT</Text>
               <Text style={styles.sectionTitle}>Reporter</Text>
               <Text style={styles.reporterName}>{report.reporter.name || 'Name not provided'}</Text>
               {report.reporter.phone ? (
@@ -433,14 +421,29 @@ export default function CaseDetailScreen() {
             )) : <Text style={styles.emptyActivity}>No activity recorded yet.</Text>}
           </View>
           <Text style={styles.footer}>LAHIT Animal Welfare Group</Text>
+          {report.allowedActions?.includes('close') ? (
+            <View style={styles.infoCard}>
+              <Text style={styles.sectionTitle}>Close this case</Text>
+              <Text style={styles.formHint}>This removes the case from the open list. Volunteers will no longer see the reporter’s contact details.</Text>
+              {actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
+              <View style={styles.actionButtons}>
+                <Pressable accessibilityRole="button" disabled={actionBusy} onPress={() => confirmAction('Close this case?', 'Volunteers will no longer see this case as open or have access to the reporter’s contact details.', 'Close case', () => void performAction('close'), true)} style={[styles.secondaryButton, actionBusy && styles.buttonDisabled]}>
+                  <Text style={styles.secondaryButtonText}>{actionBusy ? 'Closing…' : 'Close case'}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
         </ScrollView>
       ) : null}
+      </KeyboardAvoidingView>
       <BottomNav active="cases" />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   page: { flex: 1, backgroundColor: colors.canvas },
   content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 30, gap: 14 },
   contentWide: { maxWidth: 1000, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 42, gap: 17 },

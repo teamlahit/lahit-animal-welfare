@@ -11,6 +11,7 @@ export type MobileUser = {
   email: string;
   role: MobileRole;
   capabilities: string[];
+  avatarUrl?: string | null;
 };
 
 type SessionBundle = {
@@ -28,6 +29,7 @@ type SessionContextValue = {
   user: MobileUser | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateProfile: (profile: MobileUser) => void;
   apiFetch: <T = any>(path: string, init?: RequestInit) => Promise<T>;
 };
 
@@ -205,7 +207,14 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
     return responseData<T>(response);
   }, [refreshSession]);
 
-  const value = useMemo(() => ({ status, user, login, logout, apiFetch }), [status, user, login, logout, apiFetch]);
+  const updateProfile = useCallback((profile: MobileUser) => {
+    const current = sessionRef.current;
+    if (!current || profile.id !== current.user.id) return;
+    sessionRef.current = { ...current, user: profile };
+    setUser(profile);
+  }, []);
+
+  const value = useMemo(() => ({ status, user, login, logout, apiFetch, updateProfile }), [status, user, login, logout, apiFetch, updateProfile]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
