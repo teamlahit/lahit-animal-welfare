@@ -19,7 +19,7 @@ export default function SecurityPage() {
         <div className="mt-7 space-y-7 rounded-3xl border border-primary/10 bg-white p-6 leading-relaxed sm:p-9">
           <section className="space-y-2">
             <h2 className="text-xl font-black">Verify the app</h2>
-            <p>Start at the <Link href="/download/" className="font-bold underline underline-offset-2">official download page</Link>. It lists the Android version and SHA-256 checksum. Keep Play Protect enabled. If you see a harmful-app warning or the checksum differs, pause and let us know.</p>
+            <p>Start at the <Link href="/download/" className="font-bold underline underline-offset-2">official download page</Link>. Keep Play Protect enabled. If your phone warns that the app may be harmful, stop the installation and contact us.</p>
           </section>
           <section className="space-y-2">
             <h2 className="text-xl font-black">Report a vulnerability privately</h2>
