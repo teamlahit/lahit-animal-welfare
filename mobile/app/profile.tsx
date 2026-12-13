@@ -7,7 +7,7 @@ import NotificationSettings from '../components/NotificationSettings';
 import MemberAvatar from '../components/MemberAvatar';
 import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace } from '../components/theme';
-import { useSession, type MobileUser } from '../lib/session';
+import { useSession } from '../lib/session';
 import { notificationSettingsAvailable } from '../lib/notifications';
 
 function roleLabel(role?: string) {
@@ -18,7 +18,7 @@ function roleLabel(role?: string) {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { logout, status, user, apiFetch, readCache, updateProfile } = useSession();
+  const { logout, status, user, refreshProfile } = useSession();
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
@@ -26,13 +26,8 @@ export default function ProfileScreen() {
   }, [router, status]);
 
   useFocusEffect(useCallback(() => {
-    if (status !== 'signedIn') return;
-    let active = true;
-    void readCache.load('me', 60000, () => apiFetch<{ data: MobileUser }>('me')).then(({ data }) => {
-      if (active) updateProfile(data);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [apiFetch, readCache, status, updateProfile]));
+    if (status === 'signedIn') void refreshProfile().catch(() => {});
+  }, [refreshProfile, status]));
 
   async function signOut() {
     if (signingOut) return;
@@ -56,7 +51,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.page}>
       <WorkspaceHeader title="Profile" />
-      {status === 'loading' ? (
+      {status !== 'signedIn' || !user ? (
         <View style={styles.loading}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.bodyText}>Loading your profile…</Text></View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -86,7 +81,7 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <Pressable accessibilityRole="button" disabled={signingOut} onPress={() => void signOut()} style={({ pressed }) => [styles.signOut, pressed && styles.signOutPressed, signingOut && styles.disabled]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={signingOut ? 'Signing out' : 'Sign out'} disabled={signingOut} onPress={() => void signOut()} style={({ pressed }) => [styles.signOut, pressed && styles.signOutPressed, signingOut && styles.disabled]}>
             <Text style={styles.signOutIcon}>↪</Text>
             <Text style={styles.signOutText}>{signingOut ? 'Signing out…' : 'Sign out'}</Text>
           </Pressable>

@@ -2,7 +2,8 @@ import * as Notifications from 'expo-notifications';
 import { useRootNavigationState, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { firebaseInBuild, refreshNotificationRegistration } from '../lib/notifications';
+import { firebaseInBuild } from '../lib/notifications';
+import { useNotificationStore } from './NotificationSettingsProvider';
 import { useSession } from '../lib/session';
 
 if (firebaseInBuild) {
@@ -14,7 +15,8 @@ if (firebaseInBuild) {
 }
 
 export default function MobileNotifications() {
-  const { status, user, apiFetch, readCache } = useSession();
+  const { status, user, readCache } = useSession();
+  const store = useNotificationStore();
   const router = useRouter();
   const navigationKey = useRootNavigationState()?.key;
   const accountId = user?.id;
@@ -24,7 +26,7 @@ export default function MobileNotifications() {
     if (!firebaseInBuild || status !== 'signedIn' || !accountId || !navigationKey) return;
     let active = true;
     const refresh = (token?: string) => {
-      if (active) void refreshNotificationRegistration(apiFetch, accountId, token).catch(() => {});
+      if (active) store?.refreshRegistration(token);
     };
     const invalidate = (data: Notifications.NotificationContent['data']) => {
       if (data?.accountId !== accountId) return;
@@ -54,7 +56,6 @@ export default function MobileNotifications() {
     const responses = Notifications.addNotificationResponseReceivedListener(open);
     const received = Notifications.addNotificationReceivedListener(({ request }) => invalidate(request.content.data));
     void Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
-    refresh();
     return () => {
       active = false;
       foreground.remove();
@@ -62,7 +63,7 @@ export default function MobileNotifications() {
       responses.remove();
       received.remove();
     };
-  }, [accountId, apiFetch, navigationKey, readCache, router, status]);
+  }, [accountId, navigationKey, readCache, router, status, store]);
 
   return null;
 }

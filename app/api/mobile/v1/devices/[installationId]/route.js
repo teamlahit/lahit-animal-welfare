@@ -49,24 +49,44 @@ export async function PUT(request, { params }) {
     if (!installationPattern.test(installationId)) return mobileError('invalid_device', 'Invalid device identifier.', 400);
     const body = await readJsonBody(request);
     const token = body?.token;
-    if (!body || (token !== null && (typeof token !== 'string' || !tokenPattern.test(token))) ||
-        !keys.every((key) => typeof body.preferences?.[key] === 'boolean')) {
+    const changesToken = token !== undefined;
+    const changesPreferences = body?.preferences !== undefined;
+    if (!body || (!changesToken && !changesPreferences) ||
+        (changesToken && token !== null && (typeof token !== 'string' || !tokenPattern.test(token))) ||
+        (changesPreferences && !keys.every((key) => typeof body.preferences?.[key] === 'boolean'))) {
       return mobileError('invalid_device', 'Check the notification preferences and device token.', 422);
     }
     if (body.accountId !== String(auth.user._id)) return mobileError('device_account_changed', 'The signed-in account changed.', 409);
     if (token && !mobilePushConfigured()) return mobileError('push_unavailable', 'Push notifications are not configured on this server.', 503);
-    const preferences = Object.fromEntries(keys.map((key) => [key, body.preferences[key]]));
+
+    const configured = { userId: auth.user._id, sessionId: auth.session._id, expiresAt: auth.session.expiresAt };
     await MobilePushDevice.init();
     const current = await MobilePushDevice.findById(installationId).lean();
-    const sameRegistration = String(current?.sessionId) === String(auth.session._id) &&
-      (current?.token ?? null) === token && keys.every((key) => current?.preferences?.[key] === preferences[key]);
-    const changes = {
-      userId: auth.user._id, sessionId: auth.session._id, preferences, expiresAt: auth.session.expiresAt,
-      registeredAt: sameRegistration ? current.registeredAt : new Date(),
-    };
-    const hasEnabledCategory = keys.some((key) => preferences[key]);
-    const update = token && hasEnabledCategory ? { $set: { ...changes, token } } : { $set: changes, $unset: { token: 1 } };
-    const device = await MobilePushDevice.findByIdAndUpdate(installationId, update, { upsert: true, returnDocument: 'after' }).lean();
+    const sameSession = String(current?.sessionId) === String(auth.session._id) &&
+      String(current?.userId) === String(auth.user._id);
+    if (!changesPreferences && !sameSession) return mobileError('device_changed', 'Open your alert settings and try again.', 409);
+
+    const preferences = changesPreferences
+      ? Object.fromEntries(keys.map((key) => [key, body.preferences[key]]))
+      : current.preferences;
+    const enabled = keys.some((key) => preferences?.[key]);
+    const keepToken = enabled && sameSession && !changesToken;
+    const nextToken = enabled ? (keepToken ? current.token : token) : null;
+    const registeredAt = sameSession && (current.token ?? null) === (nextToken ?? null)
+      ? current.registeredAt
+      : new Date();
+    const changes = { ...configured, registeredAt, ...(changesPreferences ? { preferences } : {}) };
+    const update = keepToken
+      ? { $set: changes }
+      : nextToken ? { $set: { ...changes, token: nextToken } } : { $set: changes, $unset: { token: 1 } };
+    const filter = { _id: installationId, ...(current ? { sessionId: current.sessionId } : {}) };
+    if (!changesPreferences && nextToken) {
+      filter.$or = keys.map((key) => ({ ['preferences.' + key]: true }));
+    }
+    const device = await MobilePushDevice.findOneAndUpdate(filter, update, {
+      upsert: changesPreferences && !current, returnDocument: 'after',
+    }).lean();
+    if (!device) return mobileError('device_changed', 'Open your alert settings and try again.', 409);
     scheduleMobilePush();
     return deviceView(device);
   } catch (error) {

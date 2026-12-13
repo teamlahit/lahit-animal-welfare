@@ -32,6 +32,7 @@ type SessionContextValue = {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (profile: MobileUser) => void;
+  refreshProfile: () => Promise<void>;
   apiFetch: <T = any>(path: string, init?: RequestInit) => Promise<T>;
 };
 
@@ -244,7 +245,17 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
     setUser(profile);
   }, [readCache]);
 
-  const value = useMemo(() => ({ status, user, readCache, login, logout, apiFetch, updateProfile }), [status, user, readCache, login, logout, apiFetch, updateProfile]);
+  const refreshProfile = useCallback(async () => {
+    const previous = sessionRef.current?.user;
+    if (!previous) return;
+    const { data } = await readCache.load('me', 60000, () => apiFetch<{ data: MobileUser }>('me'));
+    if (sessionRef.current?.user === previous) updateProfile(data);
+  }, [apiFetch, readCache, updateProfile]);
+
+  const value = useMemo(
+    () => ({ status, user, readCache, login, logout, apiFetch, updateProfile, refreshProfile }),
+    [status, user, readCache, login, logout, apiFetch, updateProfile, refreshProfile],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

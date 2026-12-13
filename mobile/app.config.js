@@ -24,7 +24,7 @@ if (variant === 'preview' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !== 'h
 export default {
   name: variant === 'preview' ? 'LAHIT Connect Staging' : variant === 'production' ? 'LAHIT Connect' : 'LAHIT Connect (development)',
   slug: 'lahit-connect',
-  version: variant === 'production' ? '1.0.1' : '1.0.0',
+  version: { development: '1.0.0', preview: '1.0.2', production: '1.0.1' }[variant],
   extra: {
     pushSettings: variant !== 'development',
     firebaseConfigured: !!googleServicesFile,
@@ -59,7 +59,7 @@ export default {
   ],
   android: {
     package: identifier,
-    versionCode: variant === 'development' ? 9 : 10,
+    versionCode: { development: 9, preview: 11, production: 10 }[variant],
     allowBackup: false,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     ...(variant === 'development' ? {} : { blockedPermissions: [
