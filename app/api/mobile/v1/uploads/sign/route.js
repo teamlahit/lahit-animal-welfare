@@ -3,8 +3,8 @@ import connectDB from '@/lib/mongodb';
 import MobileEvidenceUpload from '@/models/MobileEvidenceUpload';
 import RescueReport from '@/models/RescueReport';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
-import { EvidenceError, createEvidenceUploadFields, mobileEvidenceConfig } from '@/lib/mobile-evidence';
-import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
+import { EvidenceError, createEvidenceUploadFields, EVIDENCE_FOLDER, mobileEvidenceConfig } from '@/lib/mobile-evidence';
+import { mobileError, mobileJson, mobileServerError, mobileUnauthorized, readJsonBody } from '@/lib/mobile-api';
 import { canReadMobileReport, isOpenMobileReport } from '@/lib/mobile-case-view';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +28,7 @@ export async function POST(request) {
     if (!auth) return mobileUnauthorized();
     mobileEvidenceConfig();
 
-    const body = await request.json().catch(() => null);
+    const body = await readJsonBody(request);
     if (!body || !['report_evidence', 'case_update'].includes(body.purpose)) {
       return mobileError('invalid_upload', 'Choose a valid evidence upload purpose.', 422);
     }
@@ -42,7 +42,8 @@ export async function POST(request) {
     };
 
     if (body.purpose === 'report_evidence') {
-      if (!['admin', 'volunteer'].includes(user.role) || !UUID_PATTERN.test(body.draftId || '')) {
+      if (!['admin', 'editor', 'volunteer'].includes(user.role) ||
+          typeof body.draftId !== 'string' || !UUID_PATTERN.test(body.draftId)) {
         return mobileError('invalid_upload', 'A valid report draft is required for this photo.', 422);
       }
       reservation.draftId = body.draftId;
@@ -50,7 +51,7 @@ export async function POST(request) {
       if (!canDispatch(user) && user.role !== 'volunteer') {
         return mobileError('forbidden', 'This account cannot add case evidence.', 403);
       }
-      if (!/^[a-f\d]{24}$/i.test(body.reportId || '')) {
+      if (typeof body.reportId !== 'string' || !/^[a-f\d]{24}$/i.test(body.reportId)) {
         return mobileError('invalid_upload', 'Choose a valid case for this photo.', 422);
       }
       await connectDB();
@@ -73,7 +74,7 @@ export async function POST(request) {
       return mobileError('upload_rate_limited', 'Too many photo uploads. Try again later.', 429);
     }
 
-    const publicId = `lahit-mobile-staging/evidence/${user._id}/${reservation.assetId}`;
+    const publicId = `${EVIDENCE_FOLDER}/${user._id}/${reservation.assetId}`;
     const signed = createEvidenceUploadFields({ publicId, timestamp: Math.floor(now.getTime() / 1000) });
     await MobileEvidenceUpload.create({ ...reservation, publicId });
     return mobileJson({

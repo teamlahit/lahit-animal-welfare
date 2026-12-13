@@ -1,26 +1,24 @@
-import { NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
-import { apiErrorResponse } from '@/lib/api-error';
-import { completePasswordReset } from '@/lib/password-reset';
+import { completePasswordReset, isResetToken } from '@/lib/password-reset';
+import { readRecoveryBody, recoveryResponse } from '@/lib/password-reset-request';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   try {
+    const body = await readRecoveryBody(request);
+    if (!isResetToken(body?.token)) {
+      return recoveryResponse({ success: false, error: 'A valid reset token is required' }, 400);
+    }
+    if (typeof body.password !== 'string' || body.password.length < 6 || Buffer.byteLength(body.password) > 72) {
+      return recoveryResponse({ success: false, error: 'Choose a password of at least 6 characters and at most 72 bytes.' }, 400);
+    }
+
     await connectDB();
-    const { token, password } = await request.json();
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Reset token is required' }, { status: 400 });
-    }
-    if (!password || password.length < 6) {
-      return NextResponse.json({ success: false, error: 'A password of at least 6 characters is required' }, { status: 400 });
-    }
-
-    const result = await completePasswordReset({ token, password });
-    if (!result.ok) return NextResponse.json({ success: false, error: result.error }, { status: result.status });
-
-    return NextResponse.json({ success: true, message: 'Password set. You can now log in.' });
-  } catch (error) {
-    return apiErrorResponse(error);
+    const result = await completePasswordReset({ token: body.token, password: body.password });
+    if (!result.ok) return recoveryResponse({ success: false, error: result.error }, result.status);
+    return recoveryResponse({ success: true, message: 'Password set. You can now log in.' });
+  } catch {
+    return recoveryResponse({ success: false, error: 'The password could not be set. Try again.' }, 500);
   }
 }

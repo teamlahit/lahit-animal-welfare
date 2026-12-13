@@ -43,6 +43,7 @@ export default function AdoptionScreen() {
     setLoading(true);
     setError('');
     void requestPublicApi<{ data: Animal[] }>('animals').then(({ data }) => {
+      if (!Array.isArray(data)) throw new Error('Adoption listings unavailable');
       if (active) setAnimals(data);
     }).catch(() => {
       if (active) setError('The adoption listings could not load. Please try again.');

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -17,7 +17,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import BrandLockup from '../components/BrandLockup';
 import { colors } from '../components/theme';
-import { publicSiteUrl } from '../lib/api';
 import { useSession } from '../lib/session';
 
 export default function LoginScreen() {
@@ -25,7 +24,12 @@ export default function LoginScreen() {
   const isWide = width >= 1120;
   const router = useRouter();
   const { login, status } = useSession();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const focusedInput = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const viewportHeight = useRef(0);
+  const scrollOffset = useRef(0);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -33,6 +37,32 @@ export default function LoginScreen() {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const revealFocusedInput = useCallback(() => {
+    if (Platform.OS === 'web') return;
+    requestAnimationFrame(() => {
+      const scroll = scrollRef.current;
+      const input = focusedInput.current;
+      const content = scroll?.getInnerViewRef();
+      if (!scroll || !content || !input?.isFocused() || !viewportHeight.current) return;
+
+      input.measureLayout(content, (_left, top, _width, height) => {
+        if (!input.isFocused() || input !== focusedInput.current) return;
+        const gap = 16;
+        const offset = scrollOffset.current;
+        const lastOffsetForTop = top - gap;
+        const firstOffsetForBottom = top + height + gap - viewportHeight.current;
+        const nextOffset = Math.max(0, Math.min(lastOffsetForTop, Math.max(offset, firstOffsetForBottom)));
+        if (Math.abs(nextOffset - offset) >= 1) scroll.scrollTo({ y: nextOffset, animated: false });
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const subscription = Keyboard.addListener('keyboardDidShow', revealFocusedInput);
+    return () => subscription.remove();
+  }, [revealFocusedInput]);
 
   useEffect(() => {
     if (status === 'signedIn') router.replace('/cases');
@@ -52,19 +82,6 @@ export default function LoginScreen() {
     }
   }
 
-  async function openReset(path: string) {
-    const url = publicSiteUrl(path);
-    if (!url) {
-      setError('The LAHIT server address is missing. Restart the app after setting it.');
-      return;
-    }
-    try {
-      await Linking.openURL(url);
-    } catch {
-      setError('Could not open the password page. Please try again.');
-    }
-  }
-
   if (status === 'loading') {
     return (
       <SafeAreaView style={styles.page}>
@@ -79,10 +96,17 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ android: 'height', ios: 'padding' })}>
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={[styles.content, isWide && styles.contentWide]}
           keyboardShouldPersistTaps="handled"
+          onLayout={({ nativeEvent }) => {
+            viewportHeight.current = nativeEvent.layout.height;
+            revealFocusedInput();
+          }}
+          onScroll={({ nativeEvent }) => { scrollOffset.current = nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.shell, isWide && styles.shellWide]}>
@@ -116,6 +140,7 @@ export default function LoginScreen() {
               <Text style={styles.label}>Email address</Text>
               <View style={[styles.inputShell, emailFocused && styles.inputFocused]}>
                 <TextInput
+                  ref={emailRef}
                   accessibilityLabel="Email address"
                   autoCapitalize="none"
                   autoComplete="email"
@@ -123,11 +148,16 @@ export default function LoginScreen() {
                   keyboardType="email-address"
                   onBlur={() => setEmailFocused(false)}
                   onChangeText={setEmail}
-                  onFocus={() => setEmailFocused(true)}
+                  onFocus={() => {
+                    setEmailFocused(true);
+                    focusedInput.current = emailRef.current;
+                    revealFocusedInput();
+                  }}
                   onSubmitEditing={() => passwordRef.current?.focus()}
                   placeholder="name@example.com"
                   placeholderTextColor={colors.muted}
                   returnKeyType="next"
+                  submitBehavior="submit"
                   style={styles.input}
                   textContentType="emailAddress"
                   value={email}
@@ -149,7 +179,11 @@ export default function LoginScreen() {
                   autoCorrect={false}
                   onBlur={() => setPasswordFocused(false)}
                   onChangeText={setPassword}
-                  onFocus={() => setPasswordFocused(true)}
+                  onFocus={() => {
+                    setPasswordFocused(true);
+                    focusedInput.current = passwordRef.current;
+                    revealFocusedInput();
+                  }}
                   onSubmitEditing={() => void submit()}
                   placeholder="Enter your password"
                   placeholderTextColor={colors.muted}
@@ -181,16 +215,10 @@ export default function LoginScreen() {
               </Pressable>
               <View style={styles.recoveryDivider} />
               <Text style={styles.recoveryTitle}>Need to set or reset a password?</Text>
-              <View style={styles.recoveryActions}>
-                <Pressable accessibilityRole="link" onPress={() => void openReset('/candidate/forgot/')} style={styles.recoveryLink}>
-                  <Text style={styles.recoveryLinkText}>Volunteer password</Text>
-                  <Text style={styles.linkArrow}>›</Text>
-                </Pressable>
-                <Pressable accessibilityRole="link" onPress={() => void openReset('/admin/forgot/')} style={styles.recoveryLink}>
-                  <Text style={styles.recoveryLinkText}>Admin password</Text>
-                  <Text style={styles.linkArrow}>›</Text>
-                </Pressable>
-              </View>
+              <Pressable accessibilityRole="link" accessibilityLabel="Request a reset email" onPress={() => router.push('/password-help')} style={styles.recoveryLink}>
+                <Text style={styles.recoveryLinkText}>Request a reset email</Text>
+                <Text style={styles.linkArrow}>›</Text>
+              </Pressable>
             </View>
 
             {!isWide ? <Text style={styles.footer}>Access is for approved LAHIT volunteers and staff.</Text> : null}
@@ -247,7 +275,6 @@ const styles = StyleSheet.create({
   primaryText: { color: colors.white, fontSize: 15, fontWeight: '900', letterSpacing: 0.2 },
   recoveryDivider: { height: StyleSheet.hairlineWidth, marginTop: 20, marginBottom: 16, backgroundColor: colors.border },
   recoveryTitle: { color: colors.body, fontSize: 11, fontWeight: '800', textAlign: 'center' },
-  recoveryActions: { flexDirection: 'row', gap: 9, marginTop: 10 },
   recoveryLink: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 12, backgroundColor: colors.surfaceSoft },
   recoveryLinkText: { color: colors.forest, fontSize: 10, fontWeight: '800' },
   linkArrow: { color: colors.forest, fontSize: 16, lineHeight: 18 },

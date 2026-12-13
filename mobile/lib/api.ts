@@ -68,7 +68,7 @@ export function publicSiteUrl(path: string) {
   return new URL(path.replace(/^\/+/, ''), `${new URL(apiBaseUrl).origin}/`).toString();
 }
 
-export async function requestPublicApi<T>(resource: 'animals' | 'adoption-inquiries' | 'rescue-reports', body?: object, headers?: HeadersInit) {
+export async function requestPublicApi<T>(resource: 'animals' | 'adoption-inquiries' | 'rescue-reports' | 'volunteers' | 'settings' | 'auth/forgot', body?: object, headers?: HeadersInit) {
   const url = publicSiteUrl(`/api/${resource}/`);
   if (!url) throw new Error('The LAHIT server address is missing.');
   const response = await requestJson(new URL(url), {

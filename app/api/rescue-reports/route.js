@@ -7,8 +7,9 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { uploadImageSource } from '@/lib/cloudinary';
 import { CaseWorkflowError, createRescueCase } from '@/lib/case-service';
-import { EvidenceError, evidenceImagesForAssets, reportImageForDelivery, uploadStagingGuestPhoto } from '@/lib/mobile-evidence';
+import { EvidenceError, evidenceImagesForAssets, reportImageForDelivery, uploadGuestPhoto, usesPrivateReportPhotos } from '@/lib/mobile-evidence';
 import { limitPublicIntake } from '@/lib/public-intake';
+import { BodyTooLargeError, readBoundedBody } from '@/lib/bounded-body';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,15 +51,12 @@ export async function GET(request) {
 export async function POST(request) {
   const isNativeForm = !(request.headers.get('content-type') || '').includes('application/json');
   try {
+    const raw = await readBoundedBody(request, 2_100_000);
     let body;
     if (isNativeForm) {
-      const formData = await request.formData();
+      const formData = await new Response(raw, { headers: request.headers }).formData();
       body = Object.fromEntries(formData.entries());
     } else {
-      const raw = await request.text();
-      if (Buffer.byteLength(raw) > 2_100_000) {
-        return NextResponse.json({ success: false, error: 'The rescue report is too large.' }, { status: 413 });
-      }
       body = JSON.parse(raw);
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -79,7 +77,7 @@ export async function POST(request) {
     }
     const idempotencyKey = request.headers.get('Idempotency-Key');
     const prepareImage = body.image ? async () => {
-      if (process.env.LAHIT_MOBILE_STAGING === '1') return uploadStagingGuestPhoto(body.image, idempotencyKey);
+      if (usesPrivateReportPhotos()) return uploadGuestPhoto(body.image, idempotencyKey);
       const uploaded = await uploadImageSource(body.image, { folder: 'lahit/rescue-reports' });
       return uploaded?.secure_url || '';
     } : undefined;
@@ -104,6 +102,10 @@ export async function POST(request) {
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      if (isNativeForm) return nativeFormResponse('Report not submitted', 'The rescue report is too large. Choose a smaller photo and try again.', 413);
+      return NextResponse.json({ success: false, error: 'The rescue report is too large.' }, { status: 413 });
+    }
     if (isNativeForm) return nativeFormResponse('Report could not be submitted', 'Please try again. For veterinary assistance, call 1962 first.', 500);
     if (error instanceof CaseWorkflowError || error instanceof EvidenceError) {
       return NextResponse.json({ success: false, error: error.message, code: error.code, ...error.details }, { status: error.status });

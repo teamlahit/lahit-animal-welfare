@@ -6,15 +6,24 @@ const identifiers = {
 };
 
 const identifier = identifiers[variant];
+const googleServicesFile = variant === 'preview' ? process.env.LAHIT_GOOGLE_SERVICES_FILE?.trim() : undefined;
 
 if (!Object.hasOwn(identifiers, variant)) {
   throw new Error('APP_VARIANT must be development, preview, or production.');
 }
 
+if (variant === 'production' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !== 'https://lahitanimalwelfaregroup.com/api/mobile/v1/') {
+  throw new Error('Production builds require the live LAHIT HTTPS API URL.');
+}
+if (variant === 'preview' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !== 'https://lahit-mobile-staging.vercel.app/api/mobile/v1/') {
+  throw new Error('Staging builds require the LAHIT staging HTTPS API URL.');
+}
+
 export default {
-  name: variant === 'production' ? 'LAHIT Connect' : `LAHIT Connect (${variant})`,
+  name: variant === 'preview' ? 'LAHIT Connect Staging' : variant === 'production' ? 'LAHIT Connect' : 'LAHIT Connect (development)',
   slug: 'lahit-connect',
-  version: '0.1.0',
+  version: '0.1.6',
+  extra: { pushPilot: variant === 'preview', firebaseConfigured: !!googleServicesFile },
   icon: './assets/lahit.png',
   splash: {
     image: './assets/lahit.png',
@@ -24,6 +33,13 @@ export default {
   scheme: identifier,
   plugins: [
     'expo-router',
+    ['expo-notifications', { color: '#18553d', defaultChannel: 'team-messages' }],
+    ['expo-camera', {
+      cameraPermission: 'LAHIT uses the camera when you choose to take a rescue photo.',
+      microphonePermission: false,
+      recordAudioAndroid: false,
+      barcodeScannerEnabled: false,
+    }],
     ['expo-image-picker', {
       photosPermission: 'LAHIT uses photos you choose as evidence for a rescue report or field update.',
       cameraPermission: 'LAHIT uses the camera when you choose to take rescue evidence.',
@@ -37,7 +53,9 @@ export default {
   ],
   android: {
     package: identifier,
+    versionCode: 7,
     allowBackup: false,
+    ...(googleServicesFile ? { googleServicesFile } : {}),
     ...(variant === 'development' ? {} : { blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'] }),
   },
   ios: { bundleIdentifier: identifier },

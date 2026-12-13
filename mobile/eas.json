@@ -9,12 +9,18 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
-      "env": { "APP_VARIANT": "preview" },
+      "env": {
+        "APP_VARIANT": "preview",
+        "EXPO_PUBLIC_API_BASE_URL": "https://lahit-mobile-staging.vercel.app/api/mobile/v1/"
+      },
       "android": { "buildType": "apk" }
     },
     "production": {
       "environment": "production",
-      "env": { "APP_VARIANT": "production" }
+      "env": {
+        "APP_VARIANT": "production",
+        "EXPO_PUBLIC_API_BASE_URL": "https://lahitanimalwelfaregroup.com/api/mobile/v1/"
+      }
     }
   }
 }

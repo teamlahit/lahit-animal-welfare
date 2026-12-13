@@ -3,9 +3,11 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
+import NotificationSettings from '../components/NotificationSettings';
 import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace, workspaceHeading } from '../components/theme';
 import { useSession } from '../lib/session';
+import { notificationsPilot } from '../lib/notifications';
 
 function roleLabel(role?: string) {
   if (role === 'admin') return 'Administrator';
@@ -70,6 +72,7 @@ export default function ProfileScreen() {
             </View>
           </View>
 
+          {notificationsPilot && status === 'signedIn' ? <NotificationSettings /> : null}
           <Pressable accessibilityRole="button" disabled={signingOut} onPress={() => void signOut()} style={({ pressed }) => [styles.signOut, pressed && styles.signOutPressed, signingOut && styles.disabled]}>
             <Text style={styles.signOutIcon}>↪</Text>
             <Text style={styles.signOutText}>{signingOut ? 'Signing out…' : 'Sign out'}</Text>

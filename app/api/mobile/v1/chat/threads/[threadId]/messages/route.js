@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
+import mongoose from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import MobileChatMessage from '@/models/MobileChatMessage';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
 import { canReadChatThread } from '@/lib/mobile-chat';
 import { publishChatUpdate } from '@/lib/mobile-chat-realtime';
+import { mobilePushConfigured } from '@/lib/fcm';
+import { enqueueMobilePush, prepareMobilePush, scheduleMobilePush } from '@/lib/mobile-push';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -74,11 +77,11 @@ export async function POST(request, { params }) {
     }
 
     await connectDB();
-    await MobileChatMessage.init();
+    await Promise.all([MobileChatMessage.init(), prepareMobilePush()]);
     const payloadHash = createHash('sha256').update(text).digest('hex');
     let message;
     let inserted = false;
-    try {
+    async function storeMessage(session = null) {
       const result = await MobileChatMessage.findOneAndUpdate(
         { threadId, authorUserId: auth.user._id, idempotencyKey },
         {
@@ -92,19 +95,30 @@ export async function POST(request, { params }) {
             text,
           },
         },
-        { upsert: true, returnDocument: 'after', runValidators: true, includeResultMetadata: true },
+        { upsert: true, returnDocument: 'after', runValidators: true, includeResultMetadata: true, session },
       ).lean();
       message = result.value;
       inserted = result.lastErrorObject?.updatedExisting === false;
+      if (inserted && message) {
+        await enqueueMobilePush({ id: `chat:${message._id}`, kind: 'chat', actorId: auth.user._id, threadId }, session);
+      }
+    }
+    try {
+      if (mobilePushConfigured()) await mongoose.connection.transaction(storeMessage);
+      else await storeMessage();
     } catch (error) {
       if (error?.code !== 11000) throw error;
       message = await MobileChatMessage.findOne({ threadId, authorUserId: auth.user._id, idempotencyKey }).lean();
+      inserted = false;
     }
     if (!message) return mobileServerError();
     if (message.payloadHash !== payloadHash) {
       return mobileError('idempotency_conflict', 'This Idempotency-Key was already used for another message.', 409);
     }
-    if (inserted) await publishChatUpdate(threadId);
+    if (inserted) {
+      scheduleMobilePush();
+      await publishChatUpdate(threadId);
+    }
     return mobileJson({ success: true, data: publicMessage(message) }, 201);
   } catch {
     return mobileServerError();

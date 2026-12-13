@@ -48,14 +48,19 @@ async function request(path, { token, expectedStatus = 200, ...init } = {}) {
   return body;
 }
 
-async function login(email) {
+async function loginSession(email) {
   const response = await request('auth/login', {
     method: 'POST',
     expectedStatus: 200,
     body: JSON.stringify({ email, password: seedPassword }),
   });
   assert(response.success && response.accessToken, `Login failed for fixture ${email}.`);
-  return response.accessToken;
+  assert(response.refreshToken, `Refresh token missing for fixture ${email}.`);
+  return response;
+}
+
+async function login(email) {
+  return (await loginSession(email)).accessToken;
 }
 
 async function run() {
@@ -65,6 +70,20 @@ async function run() {
   const volunteerOneToken = await login('volunteer-one@lahit-mobile.test');
   const volunteerTwoToken = await login('volunteer-two@lahit-mobile.test');
   passed.push('all seeded roles can sign in');
+
+  const oldSession = await loginSession('volunteer-two@lahit-mobile.test');
+  const refreshed = await request('auth/refresh', {
+    method: 'POST', body: JSON.stringify({ refreshToken: oldSession.refreshToken }),
+  });
+  await request('me', { token: refreshed.accessToken });
+  await request('auth/logout', {
+    method: 'POST', body: JSON.stringify({ refreshToken: oldSession.refreshToken }),
+  });
+  await request('me', { token: refreshed.accessToken, expectedStatus: 401 });
+  await request('auth/refresh', {
+    method: 'POST', expectedStatus: 401, body: JSON.stringify({ refreshToken: refreshed.refreshToken }),
+  });
+  passed.push('sign-out revokes a rotated session even if the device still has the previous token');
 
   const volunteerThreads = await request('chat/threads', { token: volunteerOneToken });
   const staffThreads = await request('chat/threads', { token: coAdminToken });

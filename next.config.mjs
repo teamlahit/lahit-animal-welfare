@@ -22,6 +22,15 @@ if (process.env.VERCEL_GIT_COMMIT_REF === 'mobile-staging' || mobileStaging) {
 }
 
 /** @type {import('next').NextConfig} */
+const immutableAssetHeaders = [
+  { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+];
+const bundledHeroAssets = ['v2', 'v3', 'v5', 'v6'].flatMap((version) => [
+  '/images/rescue-hero-' + version + '.webp',
+  '/images/responsive/rescue-hero-' + version + '-960.webp',
+  '/images/responsive/rescue-hero-' + version + '-1600.webp',
+]);
+
 const nextConfig = {
   ...(process.env.LAHIT_MOBILE_LOCAL === '1' ? { distDir: '.next-mobile-local' } : {}),
   images: {
@@ -30,23 +39,23 @@ const nextConfig = {
       { protocol: 'https', hostname: 'images.unsplash.com' },
     ],
   },
-  ...(mobileStaging ? {
-    async headers() {
-      return [{
-        source: '/api/mobile/v1/:path*',
-        headers: [
-          { key: 'Access-Control-Allow-Origin', value: 'http://localhost:8081' },
-          { key: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' },
-          { key: 'Access-Control-Allow-Headers', value: 'Accept, Authorization, Content-Type, Idempotency-Key' },
-          { key: 'Access-Control-Max-Age', value: '600' },
-          { key: 'Vary', value: 'Origin' },
-        ],
-      }, {
-        source: '/:path*',
-        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
-      }];
-    },
-  } : {}),
+  async headers() {
+    const heroHeaders = bundledHeroAssets.map((source) => ({ source, headers: immutableAssetHeaders }));
+    if (!mobileStaging) return heroHeaders;
+    return [...heroHeaders, {
+      source: '/api/mobile/v1/:path*',
+      headers: [
+        { key: 'Access-Control-Allow-Origin', value: 'http://localhost:8081' },
+        { key: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' },
+        { key: 'Access-Control-Allow-Headers', value: 'Accept, Authorization, Content-Type, Idempotency-Key' },
+        { key: 'Access-Control-Max-Age', value: '600' },
+        { key: 'Vary', value: 'Origin' },
+      ],
+    }, {
+      source: '/:path*',
+      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+    }];
+  },
   trailingSlash: true,
   reactStrictMode: false,
 };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
 import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace, workspaceHeading } from '../components/theme';
@@ -29,15 +30,20 @@ type Application = {
   createdAt: string;
 };
 
-type ApplicationsResponse = { success: boolean; data: Application[] };
-type VolunteerFilter = 'all' | Application['status'];
+type ApplicationsResponse = { success: boolean; data: Application[]; page?: { nextCursor: string | null } };
+type VolunteerGroup = 'review' | 'approved' | 'rejected';
+type AccessFilter = 'all' | 'active' | 'deactivated';
+type VolunteerAction = 'approve' | 'reject' | 'resend_invite' | 'deactivate' | 'restore';
 
-const volunteerFilters: Array<{ key: VolunteerFilter; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'pending', label: 'Pending' },
-  { key: 'contacted', label: 'Contacted' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'rejected', label: 'Rejected' },
+const volunteerGroups: Array<{ key: VolunteerGroup; label: string; empty: string }> = [
+  { key: 'review', label: 'Needs review', empty: 'No applications to review' },
+  { key: 'approved', label: 'Approved', empty: 'No approved volunteers' },
+  { key: 'rejected', label: 'Rejected', empty: 'No rejected applications' },
+];
+const accessFilters: Array<{ key: AccessFilter; label: string }> = [
+  { key: 'all', label: 'All approved' },
+  { key: 'active', label: 'Active' },
+  { key: 'deactivated', label: 'Deactivated' },
 ];
 
 function statusColor(status: Application['status']) {
@@ -50,49 +56,82 @@ function statusColor(status: Application['status']) {
 export default function VolunteersScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
-  const { apiFetch, user } = useSession();
+  const router = useRouter();
+  const { apiFetch, status, user } = useSession();
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<VolunteerFilter>('all');
+  const [group, setGroup] = useState<VolunteerGroup>('review');
+  const [accessFilter, setAccessFilter] = useState<AccessFilter>('all');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const loadId = useRef(0);
   const canManage = user?.role === 'admin' || user?.capabilities.includes('volunteers:manage');
-  const visibleApplications = statusFilter === 'all'
-    ? applications
-    : applications.filter((application) => application.status === statusFilter);
+  const groups = {
+    review: applications.filter(({ status }) => status === 'pending' || status === 'contacted'),
+    approved: applications.filter(({ status }) => status === 'approved'),
+    rejected: applications.filter(({ status }) => status === 'rejected'),
+  };
+  const visibleApplications = group === 'approved' && accessFilter !== 'all'
+    ? groups.approved.filter(({ userId, accountActive }) => userId && accountActive === (accessFilter === 'active'))
+    : groups[group];
+  const selectedGroup = volunteerGroups.find(({ key }) => key === group);
 
   const loadApplications = useCallback(async (pullToRefresh = false) => {
+    const requestId = ++loadId.current;
     if (pullToRefresh) setRefreshing(true);
     else setLoading(true);
     setError('');
     try {
-      const result = await apiFetch<ApplicationsResponse>('volunteers?view=applications&limit=100');
-      setApplications(result.data || []);
+      const results = new Map<string, Application>();
+      const seenCursors = new Set<string>();
+      let cursor: string | null = null;
+      do {
+        const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+        const result: ApplicationsResponse = await apiFetch<ApplicationsResponse>(`volunteers?view=applications&limit=100${query}`);
+        if (requestId !== loadId.current) return;
+        if (!result.success || !Array.isArray(result.data)) throw new Error('Could not load volunteer applications.');
+        for (const application of result.data) results.set(application._id, application);
+        cursor = result.page?.nextCursor ?? null;
+        if (cursor && seenCursors.has(cursor)) throw new Error('Could not load all volunteer applications.');
+        if (cursor) seenCursors.add(cursor);
+      } while (cursor);
+      setApplications([...results.values()]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load volunteer applications.');
+      if (requestId === loadId.current) setError(cause instanceof Error ? cause.message : 'Could not load volunteer applications.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === loadId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [apiFetch]);
 
-  useEffect(() => { void loadApplications(); }, [loadApplications]);
+  useFocusEffect(useCallback(() => {
+    if (status === 'signedOut') router.replace('/login');
+    if (status === 'signedIn' && canManage) void loadApplications();
+    return () => { loadId.current += 1; };
+  }, [canManage, loadApplications, router, status]));
 
-  async function runAction(application: Application, action: 'approve' | 'resend_invite' | 'deactivate' | 'restore') {
+  async function runAction(application: Application, action: VolunteerAction) {
     setBusyId(application._id);
     setError('');
     setNotice('');
     try {
       const result = await apiFetch<{ success: boolean; data: { mailSent?: boolean } }>(
         `volunteers/${application._id}/actions`,
-        { method: 'POST', body: JSON.stringify({ action }) },
+        { method: 'POST', body: JSON.stringify({ action, ...(action === 'approve' ? { expectedStatus: application.status } : {}) }) },
       );
+      if (!result.success) throw new Error('The volunteer action failed.');
       if (action === 'approve' || action === 'resend_invite') {
         setNotice(result.data?.mailSent
           ? `Invitation sent to ${application.email}.`
           : 'The invite was created. Email delivery is unavailable.');
+      } else if (action === 'reject') {
+        setNotice(`${application.name} moved to Rejected.`);
+      } else {
+        setNotice(action === 'deactivate' ? `Access deactivated for ${application.name}.` : `Access restored for ${application.name}.`);
       }
       await loadApplications(true);
     } catch (cause) {
@@ -100,6 +139,16 @@ export default function VolunteersScreen() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function confirmRejection(application: Application) {
+    confirmAction(
+      'Reject application?',
+      `${application.name} will move to Rejected without an invitation.`,
+      'Reject application',
+      () => void runAction(application, 'reject'),
+      true,
+    );
   }
 
   function confirmAccessChange(application: Application) {
@@ -115,10 +164,15 @@ export default function VolunteersScreen() {
     );
   }
 
-  if (!canManage) {
+  if (status !== 'signedIn' || !canManage) {
     return (
       <SafeAreaView style={styles.page}>
-        <View style={styles.center}><Text style={styles.errorTitle}>Access unavailable</Text><Text style={styles.errorText}>This account cannot manage volunteers.</Text></View>
+        {status === 'signedIn' ? (
+          <>
+            <WorkspaceHeader title="Volunteers" backLabel="Back to cases" onBack={() => router.replace('/cases')} />
+            <View style={styles.center}><Text style={styles.errorTitle}>Access unavailable</Text><Text style={styles.errorText}>This account cannot manage volunteers.</Text></View>
+          </>
+        ) : <View style={styles.center}><ActivityIndicator color={colors.forest} /></View>}
       </SafeAreaView>
     );
   }
@@ -127,7 +181,6 @@ export default function VolunteersScreen() {
     <SafeAreaView style={styles.page}>
       <WorkspaceHeader />
       <View style={[styles.heading, isWide && styles.headingWide]}>
-        <Text style={workspaceHeading.eyebrow}>ADMIN TOOLS</Text>
         <Text accessibilityRole="header" style={workspaceHeading.title}>Volunteers</Text>
         <Text style={workspaceHeading.subtitle}>Review applications and manage access to LAHIT Connect.</Text>
       </View>
@@ -135,30 +188,42 @@ export default function VolunteersScreen() {
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
       <View style={styles.filterSection}>
         <View style={styles.filterRow}>
-          {volunteerFilters.map((filter) => {
-            const selected = filter.key === statusFilter;
-            const count = filter.key === 'all' ? applications.length : applications.filter((application) => application.status === filter.key).length;
+          {volunteerGroups.map((filter) => {
+            const selected = filter.key === group;
             return (
               <Pressable
                 key={filter.key}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
-                onPress={() => setStatusFilter(filter.key)}
+                accessibilityLabel={filter.label}
+                onPress={() => setGroup(filter.key)}
                 style={[styles.filterChip, selected && styles.filterChipSelected]}
               >
                 <Text style={[styles.filterText, selected && styles.filterTextSelected]}>{filter.label}</Text>
-                <Text style={[styles.filterCount, selected && styles.filterCountSelected]}>{count}</Text>
+                {!loading ? <Text style={[styles.filterCount, selected && styles.filterCountSelected]}>{groups[filter.key].length}</Text> : null}
               </Pressable>
             );
           })}
         </View>
+        {group === 'approved' ? (
+          <View style={styles.accessRow}>
+            {accessFilters.map((filter) => {
+              const selected = filter.key === accessFilter;
+              return (
+                <Pressable key={filter.key} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setAccessFilter(filter.key)} style={[styles.accessChip, selected && styles.accessSelected]}>
+                  <Text style={[styles.accessText, selected && styles.accessTextSelected]}>{filter.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
         {!loading ? <Text style={styles.resultCount}>{visibleApplications.length} {visibleApplications.length === 1 ? 'application' : 'applications'}</Text> : null}
       </View>
       {loading ? (
         <View style={styles.center}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.loadingText}>Loading applications…</Text></View>
       ) : (
         <FlatList
-          key={isWide ? 'volunteer-grid' : 'volunteer-list'}
+          key={`${isWide ? 'grid' : 'list'}-${group}-${group === 'approved' ? accessFilter : 'all'}`}
           data={visibleApplications}
           keyExtractor={(item) => item._id}
           contentContainerStyle={[visibleApplications.length ? styles.list : styles.emptyList, isWide && styles.listWide]}
@@ -176,25 +241,45 @@ export default function VolunteersScreen() {
                     <Text style={styles.email}>{item.email}</Text>
                   </View>
                 </View>
-                <View style={[styles.statusPill, { backgroundColor: `${statusColor(item.status)}16` }]}><Text style={[styles.statusText, { color: statusColor(item.status) }]}>{item.status.toUpperCase()}</Text></View>
+                <View style={styles.badges}>
+                  <View style={[styles.statusPill, { backgroundColor: `${statusColor(item.status)}16` }]}><Text style={[styles.statusText, { color: statusColor(item.status) }]}>{item.status.toUpperCase()}</Text></View>
+                  {item.status === 'approved' ? (
+                    <View style={[styles.statusPill, item.accountActive ? styles.activePill : styles.inactivePill]}>
+                      <Text style={[styles.statusText, item.accountActive ? styles.activeText : styles.inactiveText]}>
+                        {item.userId ? (item.accountActive ? 'Active account' : 'Deactivated') : 'Account setup needed'}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
                 {item.phone ? <Text style={styles.detail}>Phone  ·  {item.phone}</Text> : null}
                 {item.location ? <Text style={styles.detail}>Location  ·  {item.location}</Text> : null}
                 {item.interest?.length ? <Text style={styles.detail}>Interested in  ·  {item.interest.join(', ')}</Text> : null}
                 <View style={styles.actions}>
                   {item.status !== 'approved' ? (
-                    <ActionButton label="Approve & invite" disabled={busy} primary onPress={() => void runAction(item, 'approve')} />
+                    <>
+                      <ActionButton label="Approve & invite" disabled={busyId !== null} primary onPress={() => {
+                        if (item.status === 'rejected') {
+                          confirmAction('Approve rejected application?', `Send a volunteer invitation to ${item.name}.`, 'Approve & invite', () => void runAction(item, 'approve'));
+                        } else {
+                          void runAction(item, 'approve');
+                        }
+                      }} />
+                      {item.status !== 'rejected' ? <ActionButton label="Reject" disabled={busyId !== null} destructive onPress={() => confirmRejection(item)} /> : null}
+                    </>
                   ) : (
                     <>
-                      <ActionButton label="Resend invite" disabled={busy || !item.accountActive} primary onPress={() => void runAction(item, 'resend_invite')} />
-                      {item.userId ? <ActionButton label={item.accountActive ? 'Deactivate' : 'Restore access'} disabled={busy} destructive={item.accountActive} onPress={() => confirmAccessChange(item)} /> : null}
+                      {item.accountActive ? <ActionButton label="Resend invite" disabled={busyId !== null} primary onPress={() => void runAction(item, 'resend_invite')} /> : null}
+                      {item.userId ? <ActionButton label={item.accountActive ? 'Deactivate access' : 'Restore access'} disabled={busyId !== null} destructive={item.accountActive} onPress={() => confirmAccessChange(item)} /> : (
+                        <ActionButton label="Set up account" disabled={busyId !== null} primary onPress={() => void runAction(item, 'approve')} />
+                      )}
                     </>
                   )}
                 </View>
-                {busy ? <View style={styles.busyRow}><ActivityIndicator size="small" color={colors.forest} /><Text style={styles.busyText}>Saving volunteer access…</Text></View> : null}
+                {busy ? <View style={styles.busyRow}><ActivityIndicator size="small" color={colors.forest} /><Text style={styles.busyText}>Saving changes…</Text></View> : null}
               </View>
             );
           }}
-          ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>{statusFilter === 'all' ? 'No applications found' : `No ${statusFilter} applications`}</Text><Text style={styles.emptyText}>{statusFilter === 'all' ? 'New volunteer applications will appear here.' : 'Choose another filter to see more applications.'}</Text></View>}
+          ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>{group === 'approved' && accessFilter !== 'all' ? `No ${accessFilter} accounts` : selectedGroup?.empty}</Text></View>}
         />
       )}
       <BottomNav active="volunteers" />
@@ -217,13 +302,18 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { marginTop: 12, color: colors.body, fontSize: 14, fontWeight: '600' },
   filterSection: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingBottom: 10 },
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: workspace.gutter, paddingVertical: 2 },
-  filterChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
+  filterRow: { flexDirection: 'row', gap: 6, paddingHorizontal: workspace.gutter },
+  filterChip: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3, padding: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
   filterChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
-  filterText: { color: colors.body, fontSize: 11, fontWeight: '700' },
+  filterText: { color: colors.body, fontSize: 11, fontWeight: '700', textAlign: 'center' },
   filterTextSelected: { color: colors.white },
   filterCount: { minWidth: 17, overflow: 'hidden', borderRadius: 99, paddingHorizontal: 4, paddingVertical: 1, color: colors.body, backgroundColor: colors.surfaceSoft, fontSize: 9, fontWeight: '900', textAlign: 'center' },
   filterCountSelected: { color: colors.forest, backgroundColor: colors.white },
+  accessRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: workspace.gutter, marginTop: 5 },
+  accessChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 8 },
+  accessSelected: { backgroundColor: colors.surfaceSoft },
+  accessText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  accessTextSelected: { color: colors.forest },
   resultCount: { marginHorizontal: 20, marginTop: 8, color: colors.muted, fontSize: 10, fontWeight: '700' },
   list: { paddingHorizontal: workspace.gutter, paddingBottom: 28, gap: 12 },
   listWide: { width: '100%', maxWidth: 1300, alignSelf: 'center', paddingHorizontal: 34, paddingBottom: 40, gap: 14 },
@@ -237,8 +327,13 @@ const styles = StyleSheet.create({
   identity: { flex: 1, minWidth: 0 },
   name: { color: colors.ink, fontSize: 16, fontWeight: '800' },
   email: { marginTop: 3, color: colors.body, fontSize: 12 },
-  statusPill: { alignSelf: 'flex-start', marginTop: 10, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 6 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  statusPill: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 9, paddingVertical: 6 },
   statusText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.45 },
+  activeText: { color: colors.forest },
+  activePill: { backgroundColor: colors.surfaceSoft },
+  inactiveText: { color: colors.terracotta },
+  inactivePill: { backgroundColor: colors.amberSoft },
   detail: { marginTop: 10, color: colors.body, fontSize: 12, lineHeight: 18 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 15 },
   actionButton: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 13, backgroundColor: colors.surface },
@@ -252,7 +347,6 @@ const styles = StyleSheet.create({
   busyText: { color: colors.body, fontSize: 11, fontWeight: '600' },
   emptyCard: { alignItems: 'center', borderRadius: 20, padding: 24, backgroundColor: colors.surface },
   emptyTitle: { color: colors.ink, fontSize: 17, fontWeight: '800' },
-  emptyText: { marginTop: 8, color: colors.body, textAlign: 'center', fontSize: 13, lineHeight: 20 },
   errorBanner: { marginHorizontal: 18, marginBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 13, padding: 13, backgroundColor: colors.redSoft },
   notice: { marginHorizontal: workspace.gutter, marginBottom: 10, padding: 13, borderRadius: 13, backgroundColor: colors.surfaceSoft, color: colors.forest, fontSize: 12, lineHeight: 18 },
   errorTitle: { color: colors.ink, fontSize: 18, fontWeight: '800' },

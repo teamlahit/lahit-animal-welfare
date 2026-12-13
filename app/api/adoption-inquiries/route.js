@@ -5,6 +5,7 @@ import AdoptionInquiry from '@/models/AdoptionInquiry';
 import { requireAdmin, unauthorizedResponse } from '@/lib/admin-api';
 import { apiErrorResponse } from '@/lib/api-error';
 import { limitPublicIntake } from '@/lib/public-intake';
+import { BodyTooLargeError, readBoundedBody } from '@/lib/bounded-body';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,11 +26,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const raw = await request.text();
-    if (Buffer.byteLength(raw) > 16_384) {
-      return NextResponse.json({ success: false, error: 'The adoption enquiry is too large.' }, { status: 413 });
-    }
-    const body = JSON.parse(raw);
+    const body = JSON.parse(await readBoundedBody(request, 16_384));
     const trimmed = (value) => typeof value === 'string' ? value.trim() : '';
     const applicantName = trimmed(body?.applicantName);
     const email = trimmed(body?.email).toLowerCase();
@@ -48,39 +45,27 @@ export async function POST(request) {
     const retryAfter = await limitPublicIntake(request, 'adoption', email);
     if (retryAfter) return NextResponse.json({ success: false, error: 'Too many enquiries. Try again later.' }, { status: 429, headers: { 'Retry-After': String(retryAfter) } });
     await connectDB();
-    const animal = animalId ? await Animal.findOneAndUpdate(
+    const animal = animalId ? await Animal.findOne(
       { _id: animalId, published: true, status: 'available' },
-      { status: 'pending', updatedAt: new Date() },
-      { returnDocument: 'after' }
-    ) : null;
+    ).select('name').lean() : null;
     if (animalId && !animal) {
       return NextResponse.json({ success: false, error: 'This animal is no longer available for adoption.' }, { status: 404 });
     }
 
-    try {
-      const inquiryData = {
-        ...(animal ? { animal: animal._id } : {}),
-        animalName: animal?.name || 'General adoption enquiry',
-        applicantName,
-        email,
-        phone,
-        location,
-        homeType,
-        experience,
-        message,
-      };
-      const inquiry = await AdoptionInquiry.create(inquiryData);
-      return NextResponse.json({ success: true, data: inquiry }, { status: 201 });
-    } catch (error) {
-      if (animal) {
-        await Animal.findOneAndUpdate(
-          { _id: animal._id, status: 'pending' },
-          { status: 'available', updatedAt: new Date() }
-        );
-      }
-      throw error;
-    }
+    const inquiry = await AdoptionInquiry.create({
+      ...(animal ? { animal: animal._id } : {}),
+      animalName: animal?.name || 'General adoption enquiry',
+      applicantName,
+      email,
+      phone,
+      location,
+      homeType,
+      experience,
+      message,
+    });
+    return NextResponse.json({ success: true, data: { _id: inquiry._id, status: inquiry.status } }, { status: 201 });
   } catch (error) {
+    if (error instanceof BodyTooLargeError) return NextResponse.json({ success: false, error: 'The adoption enquiry is too large.' }, { status: 413 });
     if (error instanceof SyntaxError) return NextResponse.json({ success: false, error: 'Submit a valid adoption enquiry.' }, { status: 400 });
     return NextResponse.json({ success: false, error: 'The adoption enquiry could not be submitted. Try again.' }, { status: 500 });
   }

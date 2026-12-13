@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import StatusBadge, { statusLabel } from '../../components/StatusBadge';
@@ -67,6 +67,7 @@ export default function CasesScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const requestSequence = useRef(0);
+  const showStatusFilter = user?.role !== 'volunteer' || volunteerView === 'submitted';
 
   const loadReports = useCallback(async (pullToRefresh = false, cursor: string | null = null) => {
     if (pullToRefresh) setRefreshing(true);
@@ -96,10 +97,18 @@ export default function CasesScreen() {
     }
   }, [apiFetch, statusFilter, user?.role, volunteerView]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (status === 'signedIn') void loadReports();
     if (status === 'signedOut') router.replace('/login');
-  }, [loadReports, router, status]);
+    return () => { requestSequence.current += 1; };
+  }, [loadReports, router, status]));
+
+  function selectVolunteerView(view: VolunteerCaseView) {
+    if (view === volunteerView) return;
+    setVolunteerView(view);
+    setStatusFilter(view === 'open' ? 'open' : 'all');
+    setFilterOpen(false);
+  }
 
   function openReport(report: Report) {
     router.push({ pathname: '/cases/[id]', params: { id: report.id } });
@@ -168,14 +177,14 @@ export default function CasesScreen() {
             {(['open', 'submitted'] as VolunteerCaseView[]).map((view) => {
               const selected = volunteerView === view;
               return (
-                <Pressable key={view} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setVolunteerView(view)} style={[styles.viewOption, selected && styles.viewOptionSelected]}>
+                <Pressable key={view} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => selectVolunteerView(view)} style={[styles.viewOption, selected && styles.viewOptionSelected]}>
                   <Text style={[styles.viewOptionText, selected && styles.viewOptionTextSelected]}>{view === 'open' ? 'Open cases' : 'My reports'}</Text>
                 </Pressable>
               );
             })}
           </View>
         ) : null}
-        <View style={[styles.statusFilterWrap, isWide && styles.statusFilterWrapWide]}>
+        {showStatusFilter ? <View style={[styles.statusFilterWrap, isWide && styles.statusFilterWrapWide]}>
           <Text style={styles.statusFilterLabel}>FILTER CASES</Text>
           <Pressable
             accessibilityRole="button"
@@ -206,7 +215,7 @@ export default function CasesScreen() {
               })}
             </View>
           ) : null}
-        </View>
+        </View> : null}
       </View>
 
       {loading ? (
@@ -252,16 +261,16 @@ export default function CasesScreen() {
             <View style={styles.emptyCard}>
               <View style={styles.emptyMark}><Text style={styles.emptyMarkText}>✓</Text></View>
               <Text style={styles.emptyTitle}>
-                {statusFilter !== 'all'
+                {showStatusFilter && statusFilter !== 'all'
                   ? `No ${statusLabel(statusFilter).toLowerCase()} cases`
                   : user?.role === 'volunteer' ? volunteerView === 'submitted' ? 'No reports submitted' : 'You’re all caught up' : 'No rescue reports yet'}
               </Text>
               <Text style={styles.emptyBody}>
-                {statusFilter === 'all'
+                {!showStatusFilter || statusFilter === 'all'
                   ? user?.role === 'volunteer' ? volunteerView === 'submitted' ? 'Reports you submit to LAHIT will appear here.' : 'There are no open rescue cases right now.' : 'New rescue reports will appear here.'
                   : 'Try another status filter to see more cases.'}
               </Text>
-              {statusFilter !== 'all' ? (
+              {showStatusFilter && statusFilter !== 'all' ? (
                 <Pressable accessibilityRole="button" onPress={() => setStatusFilter('all')} style={styles.clearFilterButton}>
                   <Text style={styles.clearFilterText}>Show all cases</Text>
                 </Pressable>

@@ -32,6 +32,7 @@ type SessionContextValue = {
 };
 
 const REFRESH_TOKEN_KEY = 'lahit.mobile.refresh-token.v1';
+const AUTH_REQUEST_TIMEOUT_MS = 10000;
 const SessionContext = createContext<SessionContextValue | null>(null);
 let webRefreshToken: string | null = null;
 
@@ -75,11 +76,27 @@ function deleteRefreshToken() {
   return SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
 }
 
+async function requestWithRefreshToken<T>(path: 'auth/refresh' | 'auth/logout', refreshToken: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await requestApi(path, {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+      signal: controller.signal,
+    });
+    return await responseData<T>(response);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export function SessionProvider({ children }: React.PropsWithChildren) {
   const [status, setStatus] = useState<SessionStatus>('loading');
   const [user, setUser] = useState<MobileUser | null>(null);
   const sessionRef = useRef<SessionBundle | null>(null);
   const refreshPromiseRef = useRef<Promise<SessionBundle | null> | null>(null);
+  const logoutPromiseRef = useRef<Promise<void> | null>(null);
 
   const saveSession = useCallback(async (next: SessionBundle) => {
     await saveRefreshToken(next.refreshToken);
@@ -104,11 +121,7 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
     if (!apiBaseUrl) throw new Error('Set EXPO_PUBLIC_API_BASE_URL to connect to LAHIT.');
 
     try {
-      const response = await requestApi('auth/refresh', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken }),
-      });
-      const next = await responseData<SessionBundle>(response);
+      const next = await requestWithRefreshToken<SessionBundle>('auth/refresh', refreshToken);
       await saveSession(next);
       return next;
     } catch (error) {
@@ -118,6 +131,7 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
   }, [clearSession, saveSession]);
 
   const refreshSession = useCallback(() => {
+    if (logoutPromiseRef.current) return Promise.resolve(null);
     if (refreshPromiseRef.current) return refreshPromiseRef.current;
     const pending = refreshFromStorage();
     refreshPromiseRef.current = pending;
@@ -140,6 +154,7 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
   }, [refreshSession]);
 
   const login = useCallback(async (email: string, password: string) => {
+    if (logoutPromiseRef.current) await logoutPromiseRef.current;
     const response = await requestApi('auth/login', {
       method: 'POST',
       body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
@@ -148,25 +163,32 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
     await saveSession(next);
   }, [saveSession]);
 
-  const logout = useCallback(async () => {
-    const refreshToken = await getRefreshToken();
-    if (refreshToken) {
+  const logout = useCallback(() => {
+    if (logoutPromiseRef.current) return logoutPromiseRef.current;
+
+    const pending = (async () => {
+      // Rotation may already be in progress. Revoke the latest token it stored.
+      await refreshPromiseRef.current?.catch(() => {});
+      const refreshToken = sessionRef.current?.refreshToken ?? await getRefreshToken().catch(() => null);
+      await clearSession();
+      if (!refreshToken) return;
       try {
-        await requestApi('auth/logout', {
-          method: 'POST',
-          body: JSON.stringify({ refreshToken }),
-        });
+        await requestWithRefreshToken('auth/logout', refreshToken);
       } catch {
         // Clear the device session even if the device is offline.
       }
-    }
-    await clearSession();
+    })();
+    logoutPromiseRef.current = pending;
+    pending.finally(() => {
+      if (logoutPromiseRef.current === pending) logoutPromiseRef.current = null;
+    }).catch(() => {});
+    return pending;
   }, [clearSession]);
 
   const apiFetch = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
     let current = sessionRef.current;
     if (!current) current = await refreshSession();
-    if (!current) throw new Error('Your session has expired. Sign in again.');
+    if (!current || logoutPromiseRef.current) throw new Error('Your session has expired. Sign in again.');
 
     const send = (accessToken: string) => {
       const headers = new Headers(init.headers);
@@ -177,7 +199,7 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
     let response = await send(current.accessToken);
     if (response.status === 401) {
       current = await refreshSession();
-      if (!current) throw new Error('Your session has expired. Sign in again.');
+      if (!current || logoutPromiseRef.current) throw new Error('Your session has expired. Sign in again.');
       response = await send(current.accessToken);
     }
     return responseData<T>(response);

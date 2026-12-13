@@ -26,14 +26,14 @@ export default function AdoptionApplicationScreen() {
   async function submit() {
     if (pending.current || submitted) return;
     setError('');
-    if (!name.trim() || !/^\S+@[^\s@]+\.\S+$/.test(email.trim()) || phone.trim().length < 5 || !location.trim() || !homeType) {
+    if (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || phone.replace(/\D/g, '').length < 5 || !location.trim() || !homeType) {
       setError('Enter your name, email, phone, location and home type.');
       return;
     }
     pending.current = true;
     setSubmitting(true);
     try {
-      await requestPublicApi('adoption-inquiries', {
+      const response = await requestPublicApi<{ success: boolean }>('adoption-inquiries', {
         ...(animalId ? { animalId } : {}),
         applicantName: name.trim(),
         email: email.trim(),
@@ -43,6 +43,7 @@ export default function AdoptionApplicationScreen() {
         experience: experience.trim(),
         message: message.trim(),
       });
+      if (!response?.success) throw new Error('The LAHIT server did not confirm your enquiry. Please try again.');
       setSubmitted(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Your enquiry could not be sent. Please try again.');

@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export type EvidencePhoto = {
   uri: string;
   fileName?: string | null;
@@ -19,16 +21,27 @@ type UploadSignature = {
   };
 };
 
+const MAX_EVIDENCE_BYTES = 8 * 1024 * 1024;
+
 export async function uploadEvidence(
   apiFetch: <T = any>(path: string, init?: RequestInit) => Promise<T>,
   photo: EvidencePhoto,
   target: UploadTarget,
 ) {
-  if (photo.fileSize && photo.fileSize > 8 * 1024 * 1024) {
+  if (photo.fileSize && photo.fileSize > MAX_EVIDENCE_BYTES) {
     throw new Error('Choose a photo smaller than 8 MB.');
   }
-  const mimeType = photo.mimeType || 'image/jpeg';
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType.toLowerCase())) {
+  let webPhoto: Blob | undefined;
+  if (Platform.OS === 'web') {
+    if (!/^(?:blob:|data:image\/)/.test(photo.uri)) throw new Error('Choose a photo from this device.');
+    const localPhoto = await fetch(photo.uri).catch(() => null);
+    if (!localPhoto?.ok) throw new Error('The photo could not be read. Choose it again.');
+    webPhoto = await localPhoto.blob();
+    if (!webPhoto.size) throw new Error('The selected photo is empty. Choose another photo.');
+    if (webPhoto.size > MAX_EVIDENCE_BYTES) throw new Error('Choose a photo smaller than 8 MB.');
+  }
+  const mimeType = (webPhoto?.type || photo.mimeType || 'image/jpeg').toLowerCase();
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
     throw new Error('Choose a JPG, PNG, or WebP photo.');
   }
 
@@ -38,12 +51,10 @@ export async function uploadEvidence(
   });
   const form = new FormData();
   Object.entries(signed.data.fields).forEach(([key, value]) => form.append(key, value));
-  const extension = mimeType.toLowerCase() === 'image/png' ? 'png' : mimeType.toLowerCase() === 'image/webp' ? 'webp' : 'jpg';
-  form.append('file', {
-    uri: photo.uri,
-    name: photo.fileName || `lahit-evidence.${extension}`,
-    type: mimeType,
-  } as unknown as Blob);
+  const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  const name = photo.fileName || `lahit-evidence.${extension}`;
+  if (webPhoto) form.append('file', webPhoto, name);
+  else form.append('file', { uri: photo.uri, name, type: mimeType } as unknown as Blob);
 
   const response = await fetch(signed.data.uploadUrl, { method: 'POST', body: form });
   const result = await response.json().catch(() => null);
