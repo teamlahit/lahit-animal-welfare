@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Dog, Heart, LogIn, Menu, Siren, X } from 'lucide-react';
+import { ArrowUpRight, Dog, Download, Heart, LogIn, Menu, Siren, X } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -70,20 +70,21 @@ export default function Navbar() {
               : 'border-white/20 bg-primary/90 text-white sm:bg-primary/25'
           }`}
         >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Link href="/" className="flex min-w-0 items-center gap-2.5" aria-label="LAHIT home">
             <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white shadow-sm sm:h-10 sm:w-10">
             <Image src={siteAssetUrl('/lahit.png', 96)} alt="" fill sizes="40px" className="object-cover" priority unoptimized />
             </span>
             <span className="leading-none">
-              <span className="block text-lg font-black tracking-[-0.04em]">LAHIT ANIMAL WELFARE GROUP</span>
+              <span className="block font-black tracking-[-0.04em] sm:hidden">LAHIT</span>
+              <span className="hidden text-lg font-black tracking-[-0.04em] sm:block">LAHIT ANIMAL WELFARE GROUP</span>
               <span className={`mt-1 hidden text-[0.55rem] font-bold uppercase tracking-[0.17em] sm:block ${useSolidNav ? 'text-primary/55' : 'text-white/55'}`}>
                 Animal welfare
               </span>
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-7 lg:flex" aria-label="Main navigation">
+          <nav className="hidden items-center gap-4 xl:flex 2xl:gap-7" aria-label="Main navigation">
             {navLinks.map((link) => (
               <Link key={link.name} href={link.href} onClick={(e) => scrollToSection(link.href)} className={`text-[0.78rem] font-bold transition-colors ${useSolidNav ? 'text-primary/70 hover:text-primary' : 'text-white/72 hover:text-white'}`}>
                 {link.name}
@@ -91,25 +92,28 @@ export default function Navbar() {
             ))}
           </nav>
 
-          <div className="hidden items-center gap-2 lg:flex">
-            <Link href="/login/" className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-all hover:-translate-y-0.5 ${useSolidNav ? 'border-primary/15 text-primary hover:bg-primary/5' : 'border-white/25 text-white hover:bg-white/10'}`}>
+          <div className="flex shrink-0 items-center gap-2">
+            <Link href="/download/" onClick={() => setIsMobileMenuOpen(false)} className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-black transition-colors sm:px-4 sm:text-sm ${useSolidNav ? 'border-primary/15 bg-primary/5 text-primary hover:bg-primary/10' : 'border-white/25 bg-white/10 text-white hover:bg-white/20'}`}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span className="sm:hidden">Get app</span><span className="hidden sm:inline">Download app</span>
+            </Link>
+            <Link href="/login/" className={`hidden min-h-11 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-bold transition-colors xl:inline-flex ${useSolidNav ? 'border-primary/15 text-primary hover:bg-primary/5' : 'border-white/25 text-white hover:bg-white/10'}`}>
               <LogIn className="h-4 w-4" /> Log in
             </Link>
-            <Link href="/#donate" className={`inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-bold transition-all hover:-translate-y-0.5 ${useSolidNav ? 'bg-primary text-white hover:bg-[#164a36]' : 'bg-accent text-primary hover:bg-white'}`}>
-              <Heart className="h-4 w-4" /> Donate <ArrowUpRight className="h-4 w-4" />
+            <Link href="/#donate" className={`hidden min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors xl:inline-flex ${useSolidNav ? 'bg-primary text-white hover:bg-[#164a36]' : 'bg-accent text-primary hover:bg-white'}`}>
+              <Heart className="h-4 w-4" /> Donate
             </Link>
+            <button
+              type="button"
+              className={`flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border transition-colors duration-200 xl:hidden ${useSolidNav ? 'border-primary/15 bg-primary text-white' : 'border-white/25 bg-white/10 text-white'}`}
+              onClick={() => setIsMobileMenuOpen((open) => !open)}
+              aria-label="Toggle menu"
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-navigation"
+            >
+              {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
-
-          <button
-            type="button"
-            className={`flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-full border transition-colors duration-200 lg:hidden ${useSolidNav ? 'border-primary/15 bg-primary text-white' : 'border-white/25 bg-white/10 text-white'}`}
-            onClick={() => setIsMobileMenuOpen((open) => !open)}
-            aria-label="Toggle menu"
-            aria-expanded={isMobileMenuOpen}
-            aria-controls="mobile-navigation"
-          >
-            {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
         </div>
 
         <AnimatePresence>
@@ -120,7 +124,7 @@ export default function Navbar() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.99 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="mobile-navigation-panel absolute inset-x-0 top-[calc(100%+0.55rem)] origin-top overflow-x-hidden overflow-y-auto overscroll-contain rounded-[1.5rem] border border-white/10 bg-primary p-2.5 text-white shadow-2xl lg:hidden"
+              className="mobile-navigation-panel absolute inset-x-0 top-[calc(100%+0.55rem)] origin-top overflow-x-hidden overflow-y-auto overscroll-contain rounded-[1.5rem] border border-white/10 bg-primary p-2.5 text-white shadow-2xl xl:hidden"
             >
               {navLinks.map((link) => (
                 <Link key={link.name} href={link.href} onClick={(e) => { scrollToSection(link.href); setIsMobileMenuOpen(false); }} className="flex touch-manipulation items-center justify-between rounded-2xl px-4 py-3 font-semibold transition-colors duration-150 hover:bg-white/10 active:bg-white/10">

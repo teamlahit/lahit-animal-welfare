@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Image, Linking, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import type { CameraCapturedPicture } from 'expo-camera';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import RescueFrame from './RescueFrame';
 import { colors } from './theme';
+import { prepareEvidencePhoto } from '../lib/uploads';
+
+type PreparedPhoto = Awaited<ReturnType<typeof prepareEvidencePhoto>>;
 
 type Props = {
   includeBase64: boolean;
   onClose: () => void;
-  onUsePhoto: (photo: CameraCapturedPicture) => string | undefined;
+  onUsePhoto: (photo: PreparedPhoto) => string | undefined;
 };
 
 export default function RescueCamera({ includeBase64, onClose, onUsePhoto }: Props) {
@@ -22,7 +24,7 @@ export default function RescueCamera({ includeBase64, onClose, onUsePhoto }: Pro
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
-  const [preview, setPreview] = useState<CameraCapturedPicture | null>(null);
+  const [preview, setPreview] = useState<PreparedPhoto | null>(null);
 
   useEffect(() => {
     if (permission?.status !== 'undetermined' || prompted.current) return;
@@ -45,9 +47,9 @@ export default function RescueCamera({ includeBase64, onClose, onUsePhoto }: Pro
     setBusy(true);
     setError('');
     try {
-      const photo = await camera.current.takePictureAsync({ quality: includeBase64 ? 0.48 : 0.72, base64: includeBase64, exif: false });
+      const photo = await camera.current.takePictureAsync({ quality: 0.8, exif: false });
       if (!photo?.uri) throw new Error();
-      setPreview(photo);
+      setPreview(await prepareEvidencePhoto(photo, includeBase64));
       setReady(false);
     } catch {
       setError('The photo could not be taken. Try again or continue without one.');

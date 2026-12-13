@@ -22,7 +22,7 @@ import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace, workspaceHeading } from '../components/theme';
 import { requestPublicApi } from '../lib/api';
 import { useSession } from '../lib/session';
-import { EvidencePhoto, uploadEvidence } from '../lib/uploads';
+import { EvidencePhoto, prepareEvidencePhoto, uploadEvidence } from '../lib/uploads';
 
 const animalTypes = ['Dog', 'Cat', 'Cow', 'Bird', 'Other'];
 const MAX_GUEST_IMAGE_LENGTH = 2_000_000;
@@ -91,16 +91,9 @@ export default function ReportRescueScreen() {
     setError('');
     setPhotoBusy(true);
     try {
-      if (Platform.OS !== 'web') {
-        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) {
-          setError('Allow photo access to choose a rescue photo.');
-          return;
-        }
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: isGuest ? 0.6 : 0.78, exif: false, base64: isGuest });
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], exif: false });
       const selected = result.canceled ? undefined : result.assets?.[0];
-      if (selected) setError(acceptPhoto(selected) || '');
+      if (selected) setError(acceptPhoto(await prepareEvidencePhoto(selected, isGuest)) || '');
     } catch {
       setError('Could not open the photo picker. You can still send the report without a photo.');
     } finally {
@@ -246,7 +239,7 @@ export default function ReportRescueScreen() {
         <RescueCamera
           includeBase64={isGuest}
           onClose={() => setCameraOpen(false)}
-          onUsePhoto={(picture) => acceptPhoto({ ...picture, mimeType: picture.uri.match(/^data:(image\/[^;,]+)[;,]/)?.[1] || 'image/jpeg' })}
+          onUsePhoto={acceptPhoto}
         />
       ) : null}
       {isGuest ? <WorkspaceHeader title="Rescue report" backLabel="Back to home" onBack={closeReport} /> : <WorkspaceHeader title="Rescue report" />}

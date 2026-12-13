@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 export type EvidencePhoto = {
   uri: string;
@@ -22,6 +23,17 @@ type UploadSignature = {
 };
 
 const MAX_EVIDENCE_BYTES = 8 * 1024 * 1024;
+
+export async function prepareEvidencePhoto(photo: { uri: string; width: number; height: number }, includeBase64 = false) {
+  const image = ImageManipulator.manipulate(photo.uri);
+  const maxEdge = includeBase64 ? 1280 : 1920;
+  if (Math.max(photo.width, photo.height) > maxEdge) {
+    image.resize(photo.width >= photo.height ? { width: maxEdge } : { height: maxEdge });
+  }
+  const rendered = await image.renderAsync();
+  const saved = await rendered.saveAsync({ compress: 0.75, format: SaveFormat.JPEG, base64: includeBase64 });
+  return { uri: saved.uri, mimeType: 'image/jpeg', base64: saved.base64 };
+}
 
 export async function uploadEvidence(
   apiFetch: <T = any>(path: string, init?: RequestInit) => Promise<T>,

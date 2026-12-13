@@ -20,6 +20,7 @@ import { PUBLIC_ADDRESS, PUBLIC_CONTACT_EMAIL } from '@/lib/site';
 
 const quickLinks = [
   { name: 'Home', href: '/' },
+  { name: 'Download LAHIT Connect', href: '/download/' },
   { name: 'Animal rescue in Uttarkashi', href: '/uttarkashi/' },
   { name: 'About & Impact', href: '/#about' },
   { name: 'Report a Rescue', href: '/#emergency' },
@@ -178,6 +179,9 @@ export default function Footer() {
             <div className="flex items-center gap-4">
               <Link href="/privacy/" className="hover:text-primary-content transition-colors">
                 Privacy Policy
+              </Link>
+              <Link href="/security/" className="text-primary-content/70 hover:text-primary-content transition-colors">
+                Security
               </Link>
               <Link href="/terms/" className="hover:text-primary-content transition-colors">
                 Terms of Service

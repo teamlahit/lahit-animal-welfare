@@ -24,7 +24,7 @@ import { colors, workspace } from '../../components/theme';
 import { ApiError } from '../../lib/api';
 import { confirmAction } from '../../lib/confirmAction';
 import { useSession } from '../../lib/session';
-import { EvidencePhoto, uploadEvidence } from '../../lib/uploads';
+import { EvidencePhoto, prepareEvidencePhoto, uploadEvidence } from '../../lib/uploads';
 
 type ReportDetail = {
   id: string;
@@ -146,23 +146,15 @@ export default function CaseDetailScreen() {
     if (updateBusy) return;
     setUpdateError('');
     try {
-      const permission = camera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setUpdateError(camera ? 'Allow camera access to take a progress photo.' : 'Allow photo access to choose a progress photo.');
+      if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+        setUpdateError('Allow camera access to take a progress photo.');
         return;
       }
       const result = camera
         ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.78, exif: false })
         : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.78, exif: false });
       if (result.canceled || !result.assets?.[0]) return;
-      const selected = result.assets[0];
-      if (selected.fileSize && selected.fileSize > 8 * 1024 * 1024) {
-        setUpdateError('Choose a photo smaller than 8 MB.');
-        return;
-      }
-      setUpdatePhoto({ uri: selected.uri, fileName: selected.fileName, mimeType: selected.mimeType, fileSize: selected.fileSize });
+      setUpdatePhoto(await prepareEvidencePhoto(result.assets[0]));
       setUploadedUpdateAssetId(null);
       updateKey.current = null;
     } catch {

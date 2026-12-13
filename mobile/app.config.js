@@ -53,10 +53,17 @@ export default {
   ],
   android: {
     package: identifier,
-    versionCode: 8,
+    versionCode: 9,
     allowBackup: false,
     ...(googleServicesFile ? { googleServicesFile } : {}),
-    ...(variant === 'development' ? {} : { blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'] }),
+    ...(variant === 'development' ? {} : { blockedPermissions: [
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.USE_BIOMETRIC',
+      'android.permission.USE_FINGERPRINT',
+      ...(variant === 'production' ? ['android.permission.POST_NOTIFICATIONS'] : []),
+    ] }),
   },
   ios: { bundleIdentifier: identifier },
 };

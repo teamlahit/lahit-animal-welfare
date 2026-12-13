@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
@@ -56,21 +56,35 @@ export default function AdoptionScreen() {
   return (
     <SafeAreaView style={styles.page}>
       <WorkspaceHeader title="Adoption" backLabel="Back to home" onBack={() => router.canGoBack() ? router.back() : router.replace('/')} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={workspaceHeading.title}>Animals for adoption</Text>
-        <Text style={workspaceHeading.subtitle}>Meet the animals looking for a home.</Text>
-        {loading ? <ActivityIndicator color={colors.forest} style={styles.loader} /> : error ? (
+      <FlatList
+        contentContainerStyle={styles.content}
+        data={loading || error ? [] : animals}
+        keyExtractor={(animal) => animal._id}
+        initialNumToRender={4}
+        windowSize={5}
+        ListHeaderComponent={(
+          <View>
+            <Text accessibilityRole="header" style={workspaceHeading.title}>Animals for adoption</Text>
+            <Text style={workspaceHeading.subtitle}>Meet the animals looking for a home.</Text>
+          </View>
+        )}
+        ListEmptyComponent={loading ? <ActivityIndicator color={colors.forest} style={styles.loader} /> : error ? (
           <View style={[styles.card, styles.details]}>
             <Text accessibilityRole="alert" style={styles.copy}>{error}</Text>
             <Pressable accessibilityRole="button" onPress={() => setReload((value) => value + 1)} style={styles.enquiry}>
               <Text style={styles.enquiryText}>Try again</Text>
             </Pressable>
           </View>
-        ) : animals.length ? animals.map((animal) => {
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.empty}>There are no animals listed right now. You can still send a general enquiry.</Text>
+          </View>
+        )}
+        renderItem={({ item: animal }) => {
           const image = photoUrl(animal.image);
           const care = [animal.vaccinated && 'Vaccinated', animal.neutered && 'Neutered'].filter(Boolean).join(' · ');
           return (
-            <View key={animal._id} style={styles.card}>
+            <View style={styles.card}>
               {image ? <Image accessibilityLabel={`Photo of ${animal.name}`} source={{ uri: image }} style={styles.photo} /> : null}
               <View style={styles.details}>
                 <Text accessibilityRole="header" style={styles.name}>{animal.name}</Text>
@@ -85,16 +99,13 @@ export default function AdoptionScreen() {
               </View>
             </View>
           );
-        }) : (
-          <View style={styles.card}>
-            <Text style={styles.empty}>There are no animals listed right now. You can still send a general enquiry.</Text>
-          </View>
+        }}
+        ListFooterComponent={(
+          <Pressable accessibilityRole="button" onPress={() => router.push('/adoption/apply')} style={styles.generalEnquiry}>
+            <Text style={styles.enquiryText}>Send a general adoption enquiry</Text>
+          </Pressable>
         )}
-        <Pressable accessibilityRole="button" onPress={() => router.push('/adoption/apply')} style={styles.generalEnquiry}>
-          <Text style={styles.enquiryText}>Send a general adoption enquiry</Text>
-        </Pressable>
-
-      </ScrollView>
+      />
     </SafeAreaView>
   );
 }
