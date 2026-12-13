@@ -25,8 +25,8 @@ const categories = Object.values(notificationCategories);
 let installationId: Promise<string> | undefined;
 let pendingChange: Promise<unknown> = Promise.resolve();
 
-export const notificationsPilot = Platform.OS === 'android' && Constants.expoConfig?.extra?.pushPilot === true;
-export const firebaseInBuild = notificationsPilot && Constants.expoConfig?.extra?.firebaseConfigured === true;
+export const notificationSettingsAvailable = Platform.OS === 'android' && Constants.expoConfig?.extra?.pushSettings === true;
+export const firebaseInBuild = notificationSettingsAvailable && Constants.expoConfig?.extra?.firebaseConfigured === true;
 
 function getInstallationId() {
   installationId ??= (async () => {

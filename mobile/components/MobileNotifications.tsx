@@ -14,7 +14,7 @@ if (firebaseInBuild) {
 }
 
 export default function MobileNotifications() {
-  const { status, user, apiFetch } = useSession();
+  const { status, user, apiFetch, readCache } = useSession();
   const router = useRouter();
   const navigationKey = useRootNavigationState()?.key;
   const accountId = user?.id;
@@ -26,6 +26,11 @@ export default function MobileNotifications() {
     const refresh = (token?: string) => {
       if (active) void refreshNotificationRegistration(apiFetch, accountId, token).catch(() => {});
     };
+    const invalidate = (data: Notifications.NotificationContent['data']) => {
+      if (data?.accountId !== accountId) return;
+      if (data.kind === 'chat') readCache.invalidate('chat/threads');
+      if (data.kind === 'newRescue' || data.kind === 'caseUpdate') readCache.invalidate('reports');
+    };
     const open = (response: Notifications.NotificationResponse | null) => {
       if (!active || !response) return;
       void Notifications.clearLastNotificationResponseAsync().catch(() => {});
@@ -33,8 +38,9 @@ export default function MobileNotifications() {
       if (data?.accountId !== accountId) return;
       if (openedNotification.current === identifier) return;
       openedNotification.current = identifier;
+      invalidate(data);
       if (data.kind === 'chat' && (data.threadId === 'staff' || data.threadId === 'team')) {
-        router.push({ pathname: '/chat/[threadId]', params: { threadId: data.threadId } });
+        router.push({ pathname: '/chat/[threadId]', params: { threadId: data.threadId, latest: identifier } });
       } else if ((data.kind === 'newRescue' || data.kind === 'caseUpdate') &&
         typeof data.reportId === 'string' && /^[a-f0-9]{24}$/i.test(data.reportId)) {
         router.push({ pathname: '/cases/[id]', params: { id: data.reportId } });
@@ -46,6 +52,7 @@ export default function MobileNotifications() {
       if (token.type === 'android' && typeof token.data === 'string') refresh(token.data);
     });
     const responses = Notifications.addNotificationResponseReceivedListener(open);
+    const received = Notifications.addNotificationReceivedListener(({ request }) => invalidate(request.content.data));
     void Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
     refresh();
     return () => {
@@ -53,8 +60,9 @@ export default function MobileNotifications() {
       foreground.remove();
       rotation.remove();
       responses.remove();
+      received.remove();
     };
-  }, [accountId, apiFetch, navigationKey, router, status]);
+  }, [accountId, apiFetch, navigationKey, readCache, router, status]);
 
   return null;
 }

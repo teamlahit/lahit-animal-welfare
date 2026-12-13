@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import { colors, workspace } from '../../components/theme';
+import { canKeepCachedRead } from '../../lib/api';
 import { useSession } from '../../lib/session';
 
 type ChatThread = { id: 'team' | 'staff'; title: string; description: string; latest?: { text: string; authorName: string; createdAt: string } | null };
@@ -19,30 +20,40 @@ function previewDate(value: string) {
 
 export default function ChatThreadsScreen() {
   const router = useRouter();
-  const { apiFetch, status } = useSession();
-  const [threads, setThreads] = useState<ChatThread[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { apiFetch, readCache, status } = useSession();
+  const [threads, setThreads] = useState<ChatThread[]>(() => readCache.peek<{ data: ChatThread[] }>('chat/threads')?.data || []);
+  const [loading, setLoading] = useState(() => readCache.peek('chat/threads') === undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const loadId = useRef(0);
 
   const loadThreads = useCallback(async (refresh = false) => {
+    const id = ++loadId.current;
+    const path = 'chat/threads';
+    const cached = readCache.peek<{ data: ChatThread[] }>(path);
     if (refresh) setRefreshing(true);
-    else setLoading(true);
+    else setLoading(!cached);
+    if (cached) setThreads(cached.data || []);
     setError('');
     try {
-      const response = await apiFetch<{ success: boolean; data: ChatThread[] }>('chat/threads');
-      setThreads(response.data || []);
+      const response = await readCache.load(path, refresh ? 0 : 10000, () => apiFetch<{ data: ChatThread[] }>(path));
+      if (id === loadId.current) setThreads(response.data || []);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load team chats.');
+      if (id === loadId.current && (!cached || !canKeepCachedRead(cause))) {
+        setError(cause instanceof Error ? cause.message : 'Could not load team chats.');
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (id === loadId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [apiFetch]);
+  }, [apiFetch, readCache]);
 
   useFocusEffect(useCallback(() => {
     if (status === 'signedIn') void loadThreads();
     if (status === 'signedOut') router.replace('/login');
+    return () => { loadId.current += 1; };
   }, [loadThreads, router, status]));
 
   return (

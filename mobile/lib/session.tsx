@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { ApiError, apiBaseUrl, requestApi, responseData } from './api';
+import { ReadCache } from './read-cache';
 
 export type MobileRole = 'admin' | 'editor' | 'volunteer';
 
@@ -27,6 +28,7 @@ type SessionStatus = 'loading' | 'signedOut' | 'signedIn';
 type SessionContextValue = {
   status: SessionStatus;
   user: MobileUser | null;
+  readCache: ReadCache;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (profile: MobileUser) => void;
@@ -96,23 +98,33 @@ async function requestWithRefreshToken<T>(path: 'auth/refresh' | 'auth/logout', 
 export function SessionProvider({ children }: React.PropsWithChildren) {
   const [status, setStatus] = useState<SessionStatus>('loading');
   const [user, setUser] = useState<MobileUser | null>(null);
+  const [readCache] = useState(() => new ReadCache());
+  const accessVersion = useRef(0);
   const sessionRef = useRef<SessionBundle | null>(null);
   const refreshPromiseRef = useRef<Promise<SessionBundle | null> | null>(null);
   const logoutPromiseRef = useRef<Promise<void> | null>(null);
 
   const saveSession = useCallback(async (next: SessionBundle) => {
     await saveRefreshToken(next.refreshToken);
+    const previous = sessionRef.current?.user;
+    if (previous?.id !== next.user.id || previous.role !== next.user.role ||
+      previous.capabilities.join() !== next.user.capabilities.join()) {
+      readCache.clear();
+      accessVersion.current += 1;
+    }
     sessionRef.current = next;
     setUser(next.user);
     setStatus('signedIn');
-  }, []);
+  }, [readCache]);
 
   const clearSession = useCallback(async (removeRefreshToken = true) => {
-    if (removeRefreshToken) await deleteRefreshToken().catch(() => {});
+    accessVersion.current += 1;
+    readCache.clear();
     sessionRef.current = null;
+    if (removeRefreshToken) await deleteRefreshToken().catch(() => {});
     setUser(null);
     setStatus('signedOut');
-  }, []);
+  }, [readCache]);
 
   const refreshFromStorage = useCallback(async () => {
     const refreshToken = await getRefreshToken();
@@ -192,6 +204,12 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
     if (!current) current = await refreshSession();
     if (!current || logoutPromiseRef.current) throw new Error('Your session has expired. Sign in again.');
 
+    const version = accessVersion.current;
+    const ensureCurrent = () => {
+      if (accessVersion.current !== version || logoutPromiseRef.current) {
+        throw new ApiError('Your access changed. Open this screen again.', 401);
+      }
+    };
     const send = (accessToken: string) => {
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${accessToken}`);
@@ -199,22 +217,34 @@ export function SessionProvider({ children }: React.PropsWithChildren) {
     };
 
     let response = await send(current.accessToken);
+    ensureCurrent();
     if (response.status === 401) {
       current = await refreshSession();
+      ensureCurrent();
       if (!current || logoutPromiseRef.current) throw new Error('Your session has expired. Sign in again.');
       response = await send(current.accessToken);
     }
-    return responseData<T>(response);
-  }, [refreshSession]);
+    const resource = path.split(/[/?]/, 1)[0];
+    if (response.status === 401 || response.status === 403) readCache.invalidate(resource);
+    if (response.status === 404) readCache.invalidate(path);
+    const result = await responseData<T>(response);
+    ensureCurrent();
+    if (init.method && init.method.toUpperCase() !== 'GET') readCache.invalidate(resource);
+    return result;
+  }, [readCache, refreshSession]);
 
   const updateProfile = useCallback((profile: MobileUser) => {
     const current = sessionRef.current;
     if (!current || profile.id !== current.user.id) return;
+    if (current.user.role !== profile.role || current.user.capabilities.join() !== profile.capabilities.join()) {
+      readCache.clear();
+      accessVersion.current += 1;
+    }
     sessionRef.current = { ...current, user: profile };
     setUser(profile);
-  }, []);
+  }, [readCache]);
 
-  const value = useMemo(() => ({ status, user, login, logout, apiFetch, updateProfile }), [status, user, login, logout, apiFetch, updateProfile]);
+  const value = useMemo(() => ({ status, user, readCache, login, logout, apiFetch, updateProfile }), [status, user, readCache, login, logout, apiFetch, updateProfile]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

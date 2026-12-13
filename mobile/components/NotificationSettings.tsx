@@ -26,7 +26,7 @@ export default function NotificationSettings() {
   }, [apiFetch]);
 
   useFocusEffect(useCallback(() => {
-    if (status === 'signedIn') void load();
+    if (firebaseInBuild && status === 'signedIn') void load();
   }, [load, status, user?.id]));
 
   async function change(category: NotificationCategory, enabled: boolean) {
@@ -57,14 +57,14 @@ export default function NotificationSettings() {
           </View>
           <Switch
             accessibilityLabel={notificationCategories[category].label}
-            disabled={!state || saving}
+            disabled={!state?.configured || saving}
             value={state?.preferences[category] ?? false}
             onValueChange={(enabled) => void change(category, enabled)}
             trackColor={{ true: colors.forest, false: colors.border }}
           />
         </View>
       ))}
-      {state && !firebaseInBuild ? <Text style={styles.hint}>Push alerts aren’t available in this build.</Text> : null}
+      {!firebaseInBuild ? <Text style={styles.hint}>Push alerts aren’t available in this build.</Text> : null}
       {state && firebaseInBuild && !state.configured ? <Text style={styles.hint}>Push alerts are currently unavailable.</Text> : null}
       {needsSystemPermission ? (
         <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()}>

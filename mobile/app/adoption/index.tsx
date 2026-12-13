@@ -4,7 +4,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import { colors, workspace, workspaceHeading } from '../../components/theme';
-import { publicSiteUrl, requestPublicApi } from '../../lib/api';
+import { canKeepCachedRead, publicSiteUrl, requestPublicApi } from '../../lib/api';
+import { publicReadCache } from '../../lib/read-cache';
 
 type Animal = {
   _id: string;
@@ -33,20 +34,25 @@ function photoUrl(image?: string) {
 
 export default function AdoptionScreen() {
   const router = useRouter();
-  const [animals, setAnimals] = useState<Animal[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [animals, setAnimals] = useState<Animal[]>(() => publicReadCache.peek<Animal[]>('animals') || []);
+  const [loading, setLoading] = useState(() => publicReadCache.peek('animals') === undefined);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    setLoading(true);
+    const cached = publicReadCache.peek<Animal[]>('animals');
+    if (cached) setAnimals(cached);
+    setLoading(!cached);
     setError('');
-    void requestPublicApi<{ data: Animal[] }>('animals').then(({ data }) => {
+    void publicReadCache.load('animals', 60000, async () => {
+      const { data } = await requestPublicApi<{ data: Animal[] }>('animals');
       if (!Array.isArray(data)) throw new Error('Adoption listings unavailable');
+      return data;
+    }).then((data) => {
       if (active) setAnimals(data);
-    }).catch(() => {
-      if (active) setError('The adoption listings could not load. Please try again.');
+    }).catch((cause) => {
+      if (active && (!cached || !canKeepCachedRead(cause))) setError('The adoption listings could not load. Please try again.');
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -71,7 +77,7 @@ export default function AdoptionScreen() {
         ListEmptyComponent={loading ? <ActivityIndicator color={colors.forest} style={styles.loader} /> : error ? (
           <View style={[styles.card, styles.details]}>
             <Text accessibilityRole="alert" style={styles.copy}>{error}</Text>
-            <Pressable accessibilityRole="button" onPress={() => setReload((value) => value + 1)} style={styles.enquiry}>
+            <Pressable accessibilityRole="button" onPress={() => { publicReadCache.invalidate('animals'); setReload((value) => value + 1); }} style={styles.enquiry}>
               <Text style={styles.enquiryText}>Try again</Text>
             </Pressable>
           </View>

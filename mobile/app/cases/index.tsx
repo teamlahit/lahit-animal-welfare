@@ -16,6 +16,7 @@ import WorkspaceHeader from '../../components/WorkspaceHeader';
 import SegmentedFilter from '../../components/SegmentedFilter';
 import StatusBadge, { statusLabel } from '../../components/StatusBadge';
 import { colors, workspace } from '../../components/theme';
+import { canKeepCachedRead } from '../../lib/api';
 import { useSession } from '../../lib/session';
 
 type Report = {
@@ -52,7 +53,7 @@ export default function CasesScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
   const router = useRouter();
-  const { apiFetch, status, user } = useSession();
+  const { apiFetch, readCache, status, user } = useSession();
   const [reports, setReports] = useState<Report[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('open');
@@ -65,23 +66,29 @@ export default function CasesScreen() {
   const showStatusFilter = user?.role !== 'volunteer' || volunteerView === 'submitted';
 
   const loadReports = useCallback(async (pullToRefresh = false, cursor: string | null = null) => {
+    const query = new URLSearchParams({ limit: '25' });
+    if (statusFilter !== 'all') query.set('status', statusFilter);
+    if (user?.role === 'volunteer') query.set('view', volunteerView);
+    if (cursor) query.set('cursor', cursor);
+    const path = `reports?${query}`;
+    const cached = readCache.peek<ReportListResponse>(path);
     if (pullToRefresh) setRefreshing(true);
     else if (cursor) setLoadingMore(true);
-    else setLoading(true);
+    else setLoading(!cached);
+    if (cached && !cursor) {
+      setReports(cached.data || []);
+      setNextCursor(cached.page?.nextCursor || null);
+    }
     setError('');
 
     const requestId = cursor ? requestSequence.current : ++requestSequence.current;
     try {
-      const query = new URLSearchParams({ limit: '25' });
-      if (statusFilter !== 'all') query.set('status', statusFilter);
-      if (user?.role === 'volunteer') query.set('view', volunteerView);
-      if (cursor) query.set('cursor', cursor);
-      const response = await apiFetch<ReportListResponse>(`reports?${query.toString()}`);
+      const response = await readCache.load(path, pullToRefresh ? 0 : 30000, () => apiFetch<ReportListResponse>(path));
       if (requestId !== requestSequence.current) return;
       setReports((current) => (cursor ? [...current, ...(response.data || [])] : (response.data || [])));
       setNextCursor(response.page?.nextCursor || null);
     } catch (cause) {
-      if (requestId !== requestSequence.current) return;
+      if (requestId !== requestSequence.current || (cached && canKeepCachedRead(cause))) return;
       setError(cause instanceof Error ? cause.message : 'Could not load rescue cases.');
     } finally {
       if (requestId === requestSequence.current) {
@@ -90,7 +97,7 @@ export default function CasesScreen() {
         setLoadingMore(false);
       }
     }
-  }, [apiFetch, statusFilter, user?.role, volunteerView]);
+  }, [apiFetch, readCache, statusFilter, user?.role, volunteerView]);
 
   useFocusEffect(useCallback(() => {
     if (status === 'signedIn') void loadReports();

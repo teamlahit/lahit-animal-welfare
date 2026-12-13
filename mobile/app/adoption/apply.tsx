@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import { colors, workspace, workspaceHeading } from '../../components/theme';
 import { requestPublicApi } from '../../lib/api';
+import { publicReadCache } from '../../lib/read-cache';
 
 const homeTypes = ['Apartment', 'Independent house', 'Farm', 'Other'];
 
@@ -44,6 +45,7 @@ export default function AdoptionApplicationScreen() {
         message: message.trim(),
       });
       if (!response?.success) throw new Error('The LAHIT server did not confirm your enquiry. Please try again.');
+      publicReadCache.invalidate('animals');
       setSubmitted(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Your enquiry could not be sent. Please try again.');

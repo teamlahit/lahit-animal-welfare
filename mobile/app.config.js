@@ -6,7 +6,9 @@ const identifiers = {
 };
 
 const identifier = identifiers[variant];
-const googleServicesFile = variant === 'preview' ? process.env.LAHIT_GOOGLE_SERVICES_FILE?.trim() : undefined;
+const googleServicesFile = variant === 'preview' || variant === 'production'
+  ? process.env.LAHIT_GOOGLE_SERVICES_FILE?.trim()
+  : undefined;
 
 if (!Object.hasOwn(identifiers, variant)) {
   throw new Error('APP_VARIANT must be development, preview, or production.');
@@ -22,8 +24,12 @@ if (variant === 'preview' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !== 'h
 export default {
   name: variant === 'preview' ? 'LAHIT Connect Staging' : variant === 'production' ? 'LAHIT Connect' : 'LAHIT Connect (development)',
   slug: 'lahit-connect',
-  version: '1.0.0',
-  extra: { pushPilot: variant === 'preview', firebaseConfigured: !!googleServicesFile },
+  version: variant === 'production' ? '1.0.1' : '1.0.0',
+  extra: {
+    pushSettings: variant !== 'development',
+    firebaseConfigured: !!googleServicesFile,
+    updateChecks: variant === 'production',
+  },
   icon: './assets/lahit.png',
   splash: {
     image: './assets/lahit.png',
@@ -53,7 +59,7 @@ export default {
   ],
   android: {
     package: identifier,
-    versionCode: 9,
+    versionCode: variant === 'development' ? 9 : 10,
     allowBackup: false,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     ...(variant === 'development' ? {} : { blockedPermissions: [
@@ -62,7 +68,7 @@ export default {
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.USE_BIOMETRIC',
       'android.permission.USE_FINGERPRINT',
-      ...(variant === 'production' ? ['android.permission.POST_NOTIFICATIONS'] : []),
+      ...(variant === 'production' && !googleServicesFile ? ['android.permission.POST_NOTIFICATIONS'] : []),
     ] }),
   },
   ios: { bundleIdentifier: identifier },

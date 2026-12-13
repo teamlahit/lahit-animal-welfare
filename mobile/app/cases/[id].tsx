@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/alt-text */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import {
   ActivityIndicator,
@@ -16,13 +16,14 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import StatusBadge from '../../components/StatusBadge';
 import { colors, workspace } from '../../components/theme';
 import { ApiError } from '../../lib/api';
 import { confirmAction } from '../../lib/confirmAction';
+import { canKeepCachedRead } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { EvidencePhoto, prepareEvidencePhoto, uploadEvidence } from '../../lib/uploads';
 
@@ -65,7 +66,7 @@ export default function CaseDetailScreen() {
   const isWide = width >= 960;
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { apiFetch, status, user } = useSession();
+  const { apiFetch, readCache, status, user } = useSession();
   const [report, setReport] = useState<ReportDetail | null>(null);
   const [activity, setActivity] = useState<CaseActivity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,42 +82,60 @@ export default function CaseDetailScreen() {
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateError, setUpdateError] = useState('');
 
-  const loadReport = useCallback(async () => {
+  const reportPath = id ? `reports/${encodeURIComponent(id)}` : '';
+  const reportLoad = useRef(0);
+  const activityLoad = useRef(0);
+  const activityPath = useRef('');
+
+  const loadReport = useCallback(async (force = false) => {
+    const version = ++reportLoad.current;
     if (!id) {
       setError('This case link is invalid. Return to the case list and open it again.');
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const cached = readCache.peek<{ data: ReportDetail }>(reportPath);
+    if (cached) setReport(cached.data);
+    setLoading(!cached);
     setError('');
     try {
-      const response = await apiFetch<{ success: boolean; data: ReportDetail }>(`reports/${encodeURIComponent(id)}`);
-      setReport(response.data);
+      const response = await readCache.load(reportPath, force ? 0 : 20000, () => apiFetch<{ data: ReportDetail }>(reportPath));
+      if (version === reportLoad.current) setReport(response.data);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load this case. Please try again.');
+      if (version === reportLoad.current && (!cached || !canKeepCachedRead(cause))) {
+        setError(cause instanceof Error ? cause.message : 'Could not load this case. Please try again.');
+      }
     } finally {
-      setLoading(false);
+      if (version === reportLoad.current) setLoading(false);
     }
-  }, [apiFetch, id]);
+  }, [apiFetch, id, readCache, reportPath]);
 
-  const loadActivity = useCallback(async () => {
-    if (!id) return;
+  const loadActivity = useCallback(async (force = false) => {
+    if (!reportPath) return;
+    const version = ++activityLoad.current;
+    const path = reportPath + '/activity';
+    const cached = readCache.peek<{ data: CaseActivity[] }>(path);
+    if (cached || activityPath.current !== path) setActivity(cached?.data || []);
+    activityPath.current = path;
     try {
-      const response = await apiFetch<{ success: boolean; data: CaseActivity[] }>(`reports/${encodeURIComponent(id)}/activity`);
-      setActivity(response.data || []);
-    } catch {
-      setActivity([]);
+      const response = await readCache.load(path, force ? 0 : 20000, () => apiFetch<{ data: CaseActivity[] }>(path));
+      if (version === activityLoad.current) setActivity(response.data || []);
+    } catch (cause) {
+      if (version === activityLoad.current && !canKeepCachedRead(cause)) setActivity([]);
     }
-  }, [apiFetch, id]);
+  }, [apiFetch, readCache, reportPath]);
 
-  useEffect(() => {
-    if (status === 'signedIn') void loadReport();
+  useFocusEffect(useCallback(() => {
+    if (status === 'signedIn') {
+      void loadReport();
+      void loadActivity();
+    }
     if (status === 'signedOut') router.replace('/login');
-  }, [loadReport, router, status]);
-
-  useEffect(() => {
-    if (status === 'signedIn' && report?.id) void loadActivity();
-  }, [loadActivity, report?.id, status]);
+    return () => {
+      reportLoad.current += 1;
+      activityLoad.current += 1;
+    };
+  }, [loadActivity, loadReport, router, status]));
 
   async function performAction(action: string, extra: Record<string, unknown> = {}) {
     if (!report || actionBusy) return;
@@ -131,12 +150,14 @@ export default function CaseDetailScreen() {
           ...extra,
         }),
       });
+      reportLoad.current += 1;
+      setLoading(false);
       setReport(response.data);
-      await loadActivity();
+      await loadActivity(true);
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'Could not update this case.');
-      await loadReport();
-      await loadActivity();
+      await loadReport(true);
+      await loadActivity(true);
     } finally {
       setActionBusy(false);
     }
@@ -201,13 +222,13 @@ export default function CaseDetailScreen() {
       setUpdatePhoto(null);
       setUploadedUpdateAssetId(null);
       updateKey.current = null;
-      await loadReport();
-      await loadActivity();
+      await loadReport(true);
+      await loadActivity(true);
     } catch (cause) {
       setUpdateError(cause instanceof Error ? cause.message : 'Could not save this update. Your text is still here.');
       if (cause instanceof ApiError && cause.status === 409) {
-        await loadReport();
-        await loadActivity();
+        await loadReport(true);
+        await loadActivity(true);
       }
     } finally {
       setUpdateBusy(false);
@@ -250,7 +271,7 @@ export default function CaseDetailScreen() {
             <View style={styles.errorIcon}><Text style={styles.errorIconText}>!</Text></View>
             <Text style={styles.stateTitle}>Case unavailable</Text>
             <Text style={styles.stateBody}>{error}</Text>
-            <Pressable accessibilityRole="button" onPress={() => void loadReport()} style={styles.primaryButton}>
+            <Pressable accessibilityRole="button" onPress={() => void loadReport(true)} style={styles.primaryButton}>
               <Text style={styles.primaryButtonText}>Try again</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={backToCases} style={styles.secondaryButton}>

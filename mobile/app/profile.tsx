@@ -8,7 +8,7 @@ import MemberAvatar from '../components/MemberAvatar';
 import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace } from '../components/theme';
 import { useSession, type MobileUser } from '../lib/session';
-import { notificationsPilot } from '../lib/notifications';
+import { notificationSettingsAvailable } from '../lib/notifications';
 
 function roleLabel(role?: string) {
   if (role === 'admin') return 'Administrator';
@@ -18,7 +18,7 @@ function roleLabel(role?: string) {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { logout, status, user, apiFetch, updateProfile } = useSession();
+  const { logout, status, user, apiFetch, readCache, updateProfile } = useSession();
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
@@ -28,11 +28,11 @@ export default function ProfileScreen() {
   useFocusEffect(useCallback(() => {
     if (status !== 'signedIn') return;
     let active = true;
-    void apiFetch<{ data: MobileUser }>('me').then(({ data }) => {
+    void readCache.load('me', 60000, () => apiFetch<{ data: MobileUser }>('me')).then(({ data }) => {
       if (active) updateProfile(data);
     }).catch(() => {});
     return () => { active = false; };
-  }, [apiFetch, status, updateProfile]));
+  }, [apiFetch, readCache, status, updateProfile]));
 
   async function signOut() {
     if (signingOut) return;
@@ -72,7 +72,7 @@ export default function ProfileScreen() {
             <Pressable accessibilityRole="button" onPress={() => router.push('/profile-edit')} style={styles.editButton}><Text style={styles.editText}>Edit profile</Text></Pressable>
           </View>
 
-          {notificationsPilot && status === 'signedIn' ? <NotificationSettings /> : null}
+          {notificationSettingsAvailable && status === 'signedIn' ? <NotificationSettings /> : null}
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>Your access</Text>
             <Text style={styles.sectionHint}>{user?.role === 'editor' ? 'Co-admin access is limited by the capabilities granted to this account.' : 'Your account is active for the LAHIT Connect workspace.'}</Text>

@@ -12,6 +12,10 @@ export class ApiError extends Error {
   }
 }
 
+export function canKeepCachedRead(error: unknown) {
+  return !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
+}
+
 function endpointFor(path: string) {
   if (!apiBaseUrl) throw new Error('Set EXPO_PUBLIC_API_BASE_URL to connect to LAHIT.');
   const base = `${apiBaseUrl.replace(/\/+$/, '')}/`;

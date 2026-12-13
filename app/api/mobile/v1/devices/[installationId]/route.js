@@ -1,7 +1,7 @@
 import MobilePushDevice from '@/models/MobilePushDevice';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized, readJsonBody } from '@/lib/mobile-api';
-import { mobilePushConfigured } from '@/lib/fcm';
+import { mobilePushConfigured, mobilePushEnabled } from '@/lib/fcm';
 import { pushCategories, scheduleMobilePush } from '@/lib/mobile-push';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ function deviceView(device) {
 
 export async function GET(request, { params }) {
   try {
-    if (process.env.LAHIT_MOBILE_STAGING !== '1') return mobileError('push_unavailable', 'Push notifications are only available on LAHIT staging.', 404);
+    if (!mobilePushEnabled()) return mobileError('push_unavailable', 'Push notifications are unavailable.', 404);
     const auth = await authenticateMobileRequest(request);
     if (!auth) return mobileUnauthorized();
     const { installationId } = await params;
@@ -42,7 +42,7 @@ export async function GET(request, { params }) {
 
 export async function PUT(request, { params }) {
   try {
-    if (process.env.LAHIT_MOBILE_STAGING !== '1') return mobileError('push_unavailable', 'Push notifications are only available on LAHIT staging.', 404);
+    if (!mobilePushEnabled()) return mobileError('push_unavailable', 'Push notifications are unavailable.', 404);
     const auth = await authenticateMobileRequest(request);
     if (!auth) return mobileUnauthorized();
     const { installationId } = await params;

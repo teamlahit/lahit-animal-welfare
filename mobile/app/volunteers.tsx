@@ -16,6 +16,7 @@ import SegmentedFilter from '../components/SegmentedFilter';
 import WorkspaceHeader from '../components/WorkspaceHeader';
 import { colors, workspace } from '../components/theme';
 import { confirmAction } from '../lib/confirmAction';
+import { canKeepCachedRead } from '../lib/api';
 import { useSession } from '../lib/session';
 
 type Application = {
@@ -58,9 +59,9 @@ export default function VolunteersScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
   const router = useRouter();
-  const { apiFetch, status, user } = useSession();
-  const [applications, setApplications] = useState<Application[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { apiFetch, readCache, status, user } = useSession();
+  const [applications, setApplications] = useState<Application[]>(() => readCache.peek<Application[]>('volunteers?view=applications&limit=100') || []);
+  const [loading, setLoading] = useState(() => readCache.peek('volunteers?view=applications&limit=100') === undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [group, setGroup] = useState<VolunteerGroup>('review');
@@ -81,33 +82,40 @@ export default function VolunteersScreen() {
 
   const loadApplications = useCallback(async (pullToRefresh = false) => {
     const requestId = ++loadId.current;
+    const path = 'volunteers?view=applications&limit=100';
+    const cached = readCache.peek<Application[]>(path);
     if (pullToRefresh) setRefreshing(true);
-    else setLoading(true);
+    else setLoading(!cached);
+    if (cached) setApplications(cached);
     setError('');
     try {
-      const results = new Map<string, Application>();
-      const seenCursors = new Set<string>();
-      let cursor: string | null = null;
-      do {
-        const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
-        const result: ApplicationsResponse = await apiFetch<ApplicationsResponse>(`volunteers?view=applications&limit=100${query}`);
-        if (requestId !== loadId.current) return;
-        if (!result.success || !Array.isArray(result.data)) throw new Error('Could not load volunteer applications.');
-        for (const application of result.data) results.set(application._id, application);
-        cursor = result.page?.nextCursor ?? null;
-        if (cursor && seenCursors.has(cursor)) throw new Error('Could not load all volunteer applications.');
-        if (cursor) seenCursors.add(cursor);
-      } while (cursor);
-      setApplications([...results.values()]);
+      const applications = await readCache.load(path, pullToRefresh ? 0 : 30000, async () => {
+        const results = new Map<string, Application>();
+        const seenCursors = new Set<string>();
+        let cursor: string | null = null;
+        do {
+          const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+          const result: ApplicationsResponse = await apiFetch<ApplicationsResponse>(path + query);
+          if (!result.success || !Array.isArray(result.data)) throw new Error('Could not load volunteer applications.');
+          for (const application of result.data) results.set(application._id, application);
+          cursor = result.page?.nextCursor ?? null;
+          if (cursor && seenCursors.has(cursor)) throw new Error('Could not load all volunteer applications.');
+          if (cursor) seenCursors.add(cursor);
+        } while (cursor);
+        return [...results.values()];
+      });
+      if (requestId === loadId.current) setApplications(applications);
     } catch (cause) {
-      if (requestId === loadId.current) setError(cause instanceof Error ? cause.message : 'Could not load volunteer applications.');
+      if (requestId === loadId.current && (!cached || !canKeepCachedRead(cause))) {
+        setError(cause instanceof Error ? cause.message : 'Could not load volunteer applications.');
+      }
     } finally {
       if (requestId === loadId.current) {
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [apiFetch]);
+  }, [apiFetch, readCache]);
 
   useFocusEffect(useCallback(() => {
     if (status === 'signedOut') router.replace('/login');

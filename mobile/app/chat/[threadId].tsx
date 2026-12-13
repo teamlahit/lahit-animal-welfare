@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient, type PubSubClient } from '@ably/pubsub-device';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -18,6 +18,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import MemberAvatar from '../../components/MemberAvatar';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import { colors } from '../../components/theme';
+import { canKeepCachedRead } from '../../lib/api';
 import { useSession } from '../../lib/session';
 
 type Message = { id: string; authorId: string; authorName: string; authorRole: string; authorAvatarUrl?: string | null; text: string; createdAt: string };
@@ -31,50 +32,72 @@ function timeLabel(value: string) {
 
 export default function ChatThreadScreen() {
   const router = useRouter();
-  const { threadId: rawThreadId } = useLocalSearchParams<{ threadId: string }>();
+  const { threadId: rawThreadId, latest } = useLocalSearchParams<{ threadId: string; latest?: string }>();
   const threadId = rawThreadId === 'staff' ? 'staff' : rawThreadId === 'team' ? 'team' : '';
   const title = threadId === 'staff' ? 'Staff coordination' : 'LAHIT team';
-  const { apiFetch, status, user } = useSession();
+  const { apiFetch, readCache, status, user } = useSession();
   const listRef = useRef<FlatList<Message>>(null);
   const followLatest = useRef(true);
   const requestKey = useRef<{ text: string; key: string } | null>(null);
   const lastMessageLoad = useRef(0);
   const loadedThread = useRef('');
   const [messages, setMessages] = useState<Message[]>([]);
+  const newestFirst = useMemo(() => [...messages].reverse(), [messages]);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
-  const loadMessages = useCallback(async (quiet = false) => {
+  const messagesPath = `chat/threads/${threadId}/messages?limit=100`;
+  const loadMessages = useCallback(async (quiet = false, force = false) => {
     if (!threadId) {
       setError('This chat link is invalid.');
       setLoading(false);
       return;
     }
     const loadId = ++lastMessageLoad.current;
-    if (!quiet) setLoading(true);
+    const cached = readCache.peek<MessageResponse>(messagesPath);
+    if (!quiet) {
+      setLoading(!cached);
+      if (cached) {
+        loadedThread.current = threadId;
+        setMessages(cached.data || []);
+        setError('');
+      }
+    }
     try {
-      const response = await apiFetch<MessageResponse>(`chat/threads/${threadId}/messages?limit=100`);
+      const response = await readCache.load(messagesPath, force ? 0 : 5000, () => apiFetch<MessageResponse>(messagesPath));
       if (loadId !== lastMessageLoad.current) return;
       loadedThread.current = threadId;
       setMessages(response.data || []);
       setError('');
     } catch (cause) {
       if (loadId !== lastMessageLoad.current) return;
-      if (!quiet || loadedThread.current !== threadId) setError(cause instanceof Error ? cause.message : 'Could not load messages.');
+      if (!canKeepCachedRead(cause)) {
+        loadedThread.current = '';
+        setMessages([]);
+        setError(cause instanceof Error ? cause.message : 'Could not load messages.');
+      } else if (!cached && loadedThread.current !== threadId) {
+        setError(cause instanceof Error ? cause.message : 'Could not load messages.');
+      }
     } finally {
       if (loadId === lastMessageLoad.current) {
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [apiFetch, threadId]);
+  }, [apiFetch, messagesPath, readCache, threadId]);
 
   useEffect(() => {
     if (status === 'signedOut') router.replace('/login');
   }, [router, status]);
+
+  useEffect(() => {
+    if (!latest) return;
+    followLatest.current = true;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [latest, threadId]);
 
   useFocusEffect(useCallback(() => {
     if (status !== 'signedIn') return undefined;
@@ -122,7 +145,12 @@ export default function ChatThreadScreen() {
         });
         const channel = client.channels.get(data.channel);
         channel.on('attached', refresh);
-        await channel.subscribe('message-added', refresh);
+        await channel.subscribe('message-added', () => {
+          if (!active) return;
+          readCache.invalidate('chat/threads');
+          lastRefresh = Date.now();
+          void loadMessages(true, true);
+        });
       } catch {
         client?.close();
       }
@@ -152,7 +180,7 @@ export default function ChatThreadScreen() {
       if (result.data) setMessages((current) => current.some((message) => message.id === result.data.id) ? current : [...current, result.data]);
       setDraft('');
       requestKey.current = null;
-      await loadMessages(true);
+      await loadMessages(true, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Message could not be sent. Your draft is still here.');
     } finally {
@@ -177,19 +205,19 @@ export default function ChatThreadScreen() {
             ref={listRef}
             style={styles.messageList}
             contentContainerStyle={[styles.messageContent, !messages.length && styles.messageContentEmpty]}
-            data={messages}
+            data={newestFirst}
+            inverted
             keyExtractor={(item) => item.id}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadMessages(true); }} tintColor={colors.forest} colors={[colors.forest]} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadMessages(true, true); }} tintColor={colors.forest} colors={[colors.forest]} />}
             onScroll={({ nativeEvent }) => {
-              const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-              followLatest.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100;
+              followLatest.current = nativeEvent.contentOffset.y < 100;
             }}
             scrollEventThrottle={48}
-            onContentSizeChange={() => { if (followLatest.current) listRef.current?.scrollToEnd({ animated: false }); }}
+            onContentSizeChange={() => { if (followLatest.current) listRef.current?.scrollToOffset({ offset: 0, animated: false }); }}
             ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>Start the conversation</Text><Text style={styles.bodyText}>Share a useful update or ask the LAHIT team a question.</Text></View>}
             renderItem={({ item, index }) => {
               const own = item.authorId === user?.id;
-              const previous = messages[index - 1];
+              const previous = newestFirst[index + 1];
               const day = new Date(item.createdAt);
               const previousDay = previous ? new Date(previous.createdAt) : null;
               const startsDay = !Number.isNaN(day.getTime()) && day.toDateString() !== previousDay?.toDateString();
