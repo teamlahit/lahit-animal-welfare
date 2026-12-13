@@ -29,7 +29,7 @@ function InstagramCard({ post, index, instagramUrl }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.4, delay: index * 0.1 }}
-      className="group relative aspect-square rounded-2xl overflow-hidden bg-base-200 cursor-pointer"
+      className="group relative aspect-[9/16] rounded-2xl overflow-hidden bg-base-200 cursor-pointer"
     >
       {imageFailed ? (
         <div className="flex h-full items-center justify-center bg-primary/8 px-5 text-center text-sm font-semibold text-primary/45">Display image unavailable</div>

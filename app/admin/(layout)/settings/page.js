@@ -340,13 +340,16 @@ export default function AdminSettings() {
       const sourceImage = new window.Image();
       sourceImage.onload = () => {
         const canvas = document.createElement('canvas');
-        const size = 900;
-        const cropSize = Math.min(sourceImage.width, sourceImage.height);
-        const sourceX = (sourceImage.width - cropSize) / 2;
-        const sourceY = (sourceImage.height - cropSize) / 2;
-        canvas.width = size;
-        canvas.height = size;
-        canvas.getContext('2d').drawImage(sourceImage, sourceX, sourceY, cropSize, cropSize, 0, 0, size, size);
+        canvas.width = 540;
+        canvas.height = 960;
+        const aspectRatio = canvas.width / canvas.height;
+        const cropWidth = Math.min(sourceImage.width, sourceImage.height * aspectRatio);
+        const cropHeight = cropWidth / aspectRatio;
+        const sourceX = (sourceImage.width - cropWidth) / 2;
+        const sourceY = (sourceImage.height - cropHeight) / 2;
+        canvas.getContext('2d').drawImage(
+          sourceImage, sourceX, sourceY, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height,
+        );
         handleInstagramPostChange(index, 'image', canvas.toDataURL('image/webp', 0.82));
       };
       sourceImage.src = reader.result;
@@ -804,7 +807,7 @@ export default function AdminSettings() {
                     <div className="grid gap-6 lg:grid-cols-[180px_1fr]">
                       <div>
                         <p className="mb-2 text-sm font-bold text-primary">Display image <span className="text-error">*</span></p>
-                        <div className="relative aspect-square overflow-hidden rounded-2xl border border-primary/10 bg-white">
+                        <div className="relative aspect-[9/16] overflow-hidden rounded-2xl border border-primary/10 bg-white">
                           {isLikelyImageSource(post.image) ? (
                             <Image src={post.image} alt={post.caption || `Instagram card ${index + 1}`} fill unoptimized className="object-cover" />
                           ) : (
@@ -817,7 +820,7 @@ export default function AdminSettings() {
                           Upload image
                           <input type="file" accept="image/*" className="sr-only" onChange={(event) => handleInstagramImageUpload(index, event.target.files?.[0])} />
                         </label>
-                        <p className="mt-2 text-[0.68rem] leading-relaxed text-primary/45">Automatically cropped square and stored with the site data.</p>
+                        <p className="mt-2 text-[0.68rem] leading-relaxed text-primary/45">Automatically cropped to a 9:16 portrait.</p>
                       </div>
 
                       <div className="grid content-start gap-4">
