@@ -1,10 +1,11 @@
-import { Apple, ArrowRight, Download, Smartphone } from 'lucide-react';
+import { Apple, ArrowRight, BookOpen, Download, HeartHandshake, House, Smartphone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import Footer from '@/components/Footer';
 import Navbar from '@/components/Navbar';
 import Container from '@/components/ui/Container';
-import android from '@/lib/android-release.json';
+import productionAndroid from '@/lib/android-release.json';
+import stagingAndroid from '@/lib/android-release.staging.json';
 import styles from './download.module.css';
 
 export const metadata = {
@@ -13,7 +14,48 @@ export const metadata = {
   alternates: { canonical: '/download/' },
 };
 
+const previews = [
+  { id: 'home', label: 'Home', icon: House, alt: 'LAHIT Connect home with the rescue shortcut and recent stories' },
+  { id: 'stories', label: 'Stories', icon: BookOpen, alt: 'A published LAHIT story open in the app reader' },
+  { id: 'rescue', label: 'Rescue', icon: HeartHandshake, alt: 'The rescue report form for an animal in need' },
+];
+
+function AppShowcase() {
+  return (
+    <fieldset className={styles.showcase}>
+      <legend className={styles.srOnly}>Explore LAHIT Connect</legend>
+      <div className={styles.phone}>
+        <div className={styles.screen}>
+          {previews.map(({ id, alt }, index) => (
+            <Image
+              key={id}
+              src={`/images/download/${id}.webp`}
+              alt={alt}
+              fill
+              sizes="(max-width: 420px) 52vw, 230px"
+              className={styles.preview}
+              preload={index === 0}
+              unoptimized
+            />
+          ))}
+        </div>
+      </div>
+      <div className={styles.switcher}>
+        {previews.map(({ id, label, icon: Icon }, index) => (
+          <label key={id} className={styles.choice}>
+            <input type="radio" name="app-preview" value={id} defaultChecked={index === 0} />
+            <span><Icon size={15} aria-hidden="true" />{label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export default function DownloadPage() {
+  const isStaging = process.env.LAHIT_MOBILE_STAGING === '1';
+  const android = isStaging ? stagingAndroid : productionAndroid;
+
   return (
     <main className="public-page bg-[#f3f6ee] text-primary">
       <Navbar />
@@ -28,7 +70,9 @@ export default function DownloadPage() {
                 <span>Download for Android</span>
                 <Download size={21} aria-hidden="true" />
               </a>
-              <p>Open the downloaded file to install the app.</p>
+              <p>{isStaging
+                ? `Staging version ${android.version} · Build ${android.build}`
+                : 'Open the downloaded file to install or update LAHIT Connect.'}</p>
             </div>
             <Link href="/" className={styles.iphone}>
               <Apple size={21} aria-hidden="true" />
@@ -39,17 +83,7 @@ export default function DownloadPage() {
               <ArrowRight size={20} aria-hidden="true" />
             </Link>
           </div>
-          <div className={styles.art}>
-            <Image
-              src="/images/responsive/rescue-hero-v2-960.webp"
-              alt="A volunteer comforting a dog on a hillside"
-              fill
-              sizes="(max-width: 767px) 100vw, 600px"
-              className={styles.photo}
-              preload
-              unoptimized
-            />
-          </div>
+          <AppShowcase />
         </section>
       </Container>
       <Footer />
