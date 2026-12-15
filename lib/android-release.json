@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1",
-  "build": 10,
-  "sizeMiB": 113,
-  "sha256": "e6c98cb6738fb12f898cf4b8e5b6c81234530bc952116dd2a4e1281f5599dffd",
-  "url": "https://github.com/teamlahit/lahit-animal-welfare/releases/download/android-v1.0.1/LAHIT-Connect-1.0.1.apk"
+  "version": "1.2.3",
+  "build": 16,
+  "sizeMiB": 119,
+  "sha256": "95c0df34b4fb434f8ffae1daa58d473f341becf0ac4d964a8584ba69cc4142f4",
+  "url": "https://github.com/teamlahit/lahit-animal-welfare/releases/download/android-v1.2.3/LAHIT-Connect-1.2.3.apk"
 }
