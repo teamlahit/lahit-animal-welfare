@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/friendly-error';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,10 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
-import BottomNav from '../components/BottomNav';
+import { WorkspaceBody } from '../components/WorkspaceTabs';
 import SegmentedFilter from '../components/SegmentedFilter';
 import WorkspaceHeader from '../components/WorkspaceHeader';
-import { colors, workspace } from '../components/theme';
+import { workspace, useValley, useScreenStyles, type, type Palette } from '../components/theme';
 import { confirmAction } from '../lib/confirmAction';
 import { canKeepCachedRead } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -48,7 +49,7 @@ const accessFilters: Array<{ key: AccessFilter; label: string }> = [
   { key: 'deactivated', label: 'Deactivated' },
 ];
 
-function statusColor(status: Application['status']) {
+function statusColor(status: Application['status'], colors: Palette) {
   if (status === 'approved') return colors.forest;
   if (status === 'rejected') return colors.red;
   if (status === 'contacted') return colors.blue;
@@ -56,6 +57,8 @@ function statusColor(status: Application['status']) {
 }
 
 export default function VolunteersScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
   const { width } = useWindowDimensions();
   const isWide = width >= 1000;
   const router = useRouter();
@@ -107,7 +110,7 @@ export default function VolunteersScreen() {
       if (requestId === loadId.current) setApplications(applications);
     } catch (cause) {
       if (requestId === loadId.current && (!cached || !canKeepCachedRead(cause))) {
-        setError(cause instanceof Error ? cause.message : 'Could not load volunteer applications.');
+        setError(friendlyError(cause, 'Could not load volunteer applications.'));
       }
     } finally {
       if (requestId === loadId.current) {
@@ -144,7 +147,7 @@ export default function VolunteersScreen() {
       }
       await loadApplications(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The volunteer action failed.');
+      setError(friendlyError(cause, 'The volunteer action failed.'));
     } finally {
       setBusyId(null);
     }
@@ -187,91 +190,92 @@ export default function VolunteersScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.page}>
-      <WorkspaceHeader title="Volunteers" />
-      {error ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void loadApplications(true)}><Text style={styles.retry}>Retry</Text></Pressable></View> : null}
-      {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-      <View style={styles.filterSection}>
-        <SegmentedFilter
-          label="Application status"
-          options={volunteerGroups.map((filter) => ({ ...filter, count: loading ? undefined : groups[filter.key].length }))}
-          value={group}
-          onChange={setGroup}
-        />
-        {group === 'approved' ? (
-          <SegmentedFilter label="Account access" options={accessFilters} value={accessFilter} onChange={setAccessFilter} />
-        ) : null}
-        {!loading ? <Text style={styles.resultCount}>{visibleApplications.length} {visibleApplications.length === 1 ? 'application' : 'applications'}</Text> : null}
-      </View>
-      {loading ? (
-        <View style={styles.center}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.loadingText}>Loading applications…</Text></View>
-      ) : (
-        <FlatList
-          key={`${isWide ? 'grid' : 'list'}-${group}-${group === 'approved' ? accessFilter : 'all'}`}
-          data={visibleApplications}
-          keyExtractor={(item) => item._id}
-          contentContainerStyle={[visibleApplications.length ? styles.list : styles.emptyList, isWide && styles.listWide]}
-          numColumns={isWide ? 2 : 1}
-          columnWrapperStyle={isWide ? styles.columnWrapper : undefined}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadApplications(true)} tintColor={colors.forest} />}
-          renderItem={({ item }) => {
-            const busy = busyId === item._id;
-            return (
-              <View style={[styles.card, isWide && styles.cardWide]}>
-                <View style={styles.cardHeader}>
-                  <View style={styles.avatar}><Text style={styles.avatarText}>{item.name.trim().charAt(0).toUpperCase()}</Text></View>
-                  <View style={styles.identity}>
-                    <Text style={styles.name}>{item.name}</Text>
-                    <Text style={styles.email}>{item.email}</Text>
-                  </View>
-                </View>
-                <View style={styles.badges}>
-                  <View style={[styles.statusPill, { backgroundColor: `${statusColor(item.status)}16` }]}><Text style={[styles.statusText, { color: statusColor(item.status) }]}>{item.status === 'pending' ? 'Awaiting review' : item.status === 'contacted' ? 'Contacted' : item.status === 'approved' ? 'Approved' : 'Rejected'}</Text></View>
-                  {item.status === 'approved' ? (
-                    <View style={[styles.statusPill, item.accountActive ? styles.activePill : styles.inactivePill]}>
-                      <Text style={[styles.statusText, item.accountActive ? styles.activeText : styles.inactiveText]}>
-                        {item.userId ? (item.accountActive ? 'Active account' : 'Deactivated') : 'Account setup needed'}
-                      </Text>
+    <SafeAreaView edges={[]} style={styles.page}>
+      <WorkspaceBody route="/volunteers">
+        {error ? <View accessibilityRole="alert" style={styles.errorBanner}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void loadApplications(true)}><Text style={styles.retry}>Retry</Text></Pressable></View> : null}
+        {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
+        <View style={styles.filterSection}>
+          <SegmentedFilter
+            label="Application status"
+            options={volunteerGroups.map((filter) => ({ ...filter, count: loading ? undefined : groups[filter.key].length }))}
+            value={group}
+            onChange={setGroup}
+          />
+          {group === 'approved' ? (
+            <SegmentedFilter label="Account access" options={accessFilters} value={accessFilter} onChange={setAccessFilter} />
+          ) : null}
+          {!loading ? <Text style={styles.resultCount}>{visibleApplications.length} {visibleApplications.length === 1 ? 'application' : 'applications'}</Text> : null}
+        </View>
+        {loading ? (
+          <View style={styles.center}><ActivityIndicator size="large" color={colors.forest} /><Text style={styles.loadingText}>Loading applications…</Text></View>
+        ) : (
+          <FlatList
+            key={`${isWide ? 'grid' : 'list'}-${group}-${group === 'approved' ? accessFilter : 'all'}`}
+            data={visibleApplications}
+            keyExtractor={(item) => item._id}
+            contentContainerStyle={[visibleApplications.length ? styles.list : styles.emptyList, isWide && styles.listWide]}
+            numColumns={isWide ? 2 : 1}
+            columnWrapperStyle={isWide ? styles.columnWrapper : undefined}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadApplications(true)} tintColor={colors.forest} />}
+            renderItem={({ item }) => {
+              const busy = busyId === item._id;
+              return (
+                <View style={[styles.card, isWide && styles.cardWide]}>
+                  <View style={styles.cardHeader}>
+                    <View style={styles.avatar}><Text style={styles.avatarText}>{(item.name?.trim() || 'Volunteer').charAt(0).toUpperCase()}</Text></View>
+                    <View style={styles.identity}>
+                      <Text style={styles.name}>{item.name?.trim() || 'Volunteer'}</Text>
+                      <Text style={styles.email}>{item.email}</Text>
                     </View>
-                  ) : null}
+                  </View>
+                  <View style={styles.badges}>
+                    <View style={[styles.statusPill, { backgroundColor: `${statusColor(item.status, colors)}16` }]}><Text style={[styles.statusText, { color: statusColor(item.status, colors) }]}>{item.status === 'pending' ? 'Awaiting review' : item.status === 'contacted' ? 'Contacted' : item.status === 'approved' ? 'Approved' : 'Rejected'}</Text></View>
+                    {item.status === 'approved' ? (
+                      <View style={[styles.statusPill, item.accountActive ? styles.activePill : styles.inactivePill]}>
+                        <Text style={[styles.statusText, item.accountActive ? styles.activeText : styles.inactiveText]}>
+                          {item.userId ? (item.accountActive ? 'Active account' : 'Deactivated') : 'Account setup needed'}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  {item.phone ? <Text style={styles.detail}>Phone  ·  {item.phone}</Text> : null}
+                  {item.location ? <Text style={styles.detail}>Location  ·  {item.location}</Text> : null}
+                  {Array.isArray(item.interest) && item.interest.length ? <Text style={styles.detail}>Interested in  ·  {item.interest.join(', ')}</Text> : null}
+                  <View style={styles.actions}>
+                    {item.status !== 'approved' ? (
+                      <>
+                        <ActionButton label="Approve & invite" disabled={busyId !== null} primary onPress={() => {
+                          if (item.status === 'rejected') {
+                            confirmAction('Approve rejected application?', `Send a volunteer invitation to ${item.name}.`, 'Approve & invite', () => void runAction(item, 'approve'));
+                          } else {
+                            void runAction(item, 'approve');
+                          }
+                        }} />
+                        {item.status !== 'rejected' ? <ActionButton label="Reject" disabled={busyId !== null} destructive onPress={() => confirmRejection(item)} /> : null}
+                      </>
+                    ) : (
+                      <>
+                        {item.accountActive ? <ActionButton label="Resend invite" disabled={busyId !== null} primary onPress={() => void runAction(item, 'resend_invite')} /> : null}
+                        {item.userId ? <ActionButton label={item.accountActive ? 'Deactivate access' : 'Restore access'} disabled={busyId !== null} destructive={item.accountActive} onPress={() => confirmAccessChange(item)} /> : (
+                          <ActionButton label="Set up account" disabled={busyId !== null} primary onPress={() => void runAction(item, 'approve')} />
+                        )}
+                      </>
+                    )}
+                  </View>
+                  {busy ? <View style={styles.busyRow}><ActivityIndicator size="small" color={colors.forest} /><Text style={styles.busyText}>Saving changes…</Text></View> : null}
                 </View>
-                {item.phone ? <Text style={styles.detail}>Phone  ·  {item.phone}</Text> : null}
-                {item.location ? <Text style={styles.detail}>Location  ·  {item.location}</Text> : null}
-                {item.interest?.length ? <Text style={styles.detail}>Interested in  ·  {item.interest.join(', ')}</Text> : null}
-                <View style={styles.actions}>
-                  {item.status !== 'approved' ? (
-                    <>
-                      <ActionButton label="Approve & invite" disabled={busyId !== null} primary onPress={() => {
-                        if (item.status === 'rejected') {
-                          confirmAction('Approve rejected application?', `Send a volunteer invitation to ${item.name}.`, 'Approve & invite', () => void runAction(item, 'approve'));
-                        } else {
-                          void runAction(item, 'approve');
-                        }
-                      }} />
-                      {item.status !== 'rejected' ? <ActionButton label="Reject" disabled={busyId !== null} destructive onPress={() => confirmRejection(item)} /> : null}
-                    </>
-                  ) : (
-                    <>
-                      {item.accountActive ? <ActionButton label="Resend invite" disabled={busyId !== null} primary onPress={() => void runAction(item, 'resend_invite')} /> : null}
-                      {item.userId ? <ActionButton label={item.accountActive ? 'Deactivate access' : 'Restore access'} disabled={busyId !== null} destructive={item.accountActive} onPress={() => confirmAccessChange(item)} /> : (
-                        <ActionButton label="Set up account" disabled={busyId !== null} primary onPress={() => void runAction(item, 'approve')} />
-                      )}
-                    </>
-                  )}
-                </View>
-                {busy ? <View style={styles.busyRow}><ActivityIndicator size="small" color={colors.forest} /><Text style={styles.busyText}>Saving changes…</Text></View> : null}
-              </View>
-            );
-          }}
-          ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>{group === 'approved' && accessFilter !== 'all' ? `No ${accessFilter} accounts` : selectedGroup?.empty}</Text></View>}
-        />
-      )}
-      <BottomNav active="volunteers" />
+              );
+            }}
+            ListEmptyComponent={<View style={styles.emptyCard}><Text style={styles.emptyTitle}>{group === 'approved' && accessFilter !== 'all' ? `No ${accessFilter} accounts` : selectedGroup?.empty}</Text></View>}
+          />
+        )}
+      </WorkspaceBody>
     </SafeAreaView>
   );
 }
 
 function ActionButton({ label, onPress, disabled, primary, destructive }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; destructive?: boolean }) {
+  const styles = useScreenStyles(makeStyles);
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.actionButton, primary && styles.primaryButton, destructive && styles.dangerButton, disabled && styles.disabledButton]}>
       <Text style={[styles.actionText, primary && styles.primaryText, destructive && styles.dangerText]}>{label}</Text>
@@ -279,7 +283,7 @@ function ActionButton({ label, onPress, disabled, primary, destructive }: { labe
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { marginTop: 12, color: colors.body, fontSize: 14, fontWeight: '600' },
@@ -307,7 +311,7 @@ const styles = StyleSheet.create({
   detail: { marginTop: 10, color: colors.body, fontSize: 12, lineHeight: 18 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 15 },
   actionButton: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 13, backgroundColor: colors.surface },
-  primaryButton: { borderColor: colors.forest, backgroundColor: colors.forest },
+  primaryButton: { borderColor: colors.forest, backgroundColor: colors.button },
   dangerButton: { borderColor: `${colors.red}55`, backgroundColor: colors.redSoft },
   disabledButton: { opacity: 0.5 },
   actionText: { color: colors.forest, fontSize: 12, fontWeight: '800' },

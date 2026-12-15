@@ -5,7 +5,7 @@ import MobileChatMessage from '@/models/MobileChatMessage';
 import User from '@/models/User';
 import { authenticateMobileRequest } from '@/lib/mobile-auth';
 import { mobileError, mobileJson, mobileServerError, mobileUnauthorized } from '@/lib/mobile-api';
-import { canReadChatThread } from '@/lib/mobile-chat';
+import { canReadChatThread, safeChatName } from '@/lib/mobile-chat';
 import { publishChatUpdate } from '@/lib/mobile-chat-realtime';
 import { mobilePushConfigured } from '@/lib/fcm';
 import { enqueueMobilePush, prepareMobilePush, scheduleMobilePush } from '@/lib/mobile-push';
@@ -19,10 +19,11 @@ function publicMessage(message, profile) {
   return {
     id: String(message._id),
     authorId: String(message.authorUserId),
-    authorName: /^[^\s@]+@[^\s@]+$/.test(name || '') ? 'LAHIT team member' : name || 'LAHIT team member',
+    authorName: safeChatName(name),
     authorAvatarUrl: profile?.avatarUrl ?? null,
     authorRole: message.authorRole,
     text: message.text,
+    ...(message.replyTo?.id ? { replyTo: message.replyTo } : {}),
     createdAt: message.createdAt,
   };
 }
@@ -60,7 +61,7 @@ export async function GET(request, { params }) {
     const authorsById = new Map(authors.map((author) => [String(author._id), {
       name: author.name, avatarUrl: mobileAvatarUrl(author.mobileAvatar),
     }]));
-    return mobileJson({ success: true, data: newestFirst.reverse().map((message) => publicMessage(message, authorsById.get(String(message.authorUserId)))) });
+    return mobileJson({ success: true, capabilities: { replies: true }, data: newestFirst.reverse().map((message) => publicMessage(message, authorsById.get(String(message.authorUserId)))) });
   } catch {
     return mobileServerError();
   }
@@ -87,7 +88,16 @@ export async function POST(request, { params }) {
 
     await connectDB();
     await Promise.all([MobileChatMessage.init(), prepareMobilePush()]);
-    const payloadHash = createHash('sha256').update(text).digest('hex');
+    let replyTo;
+    if (body.replyToId != null) {
+      if (typeof body.replyToId !== 'string' || !/^[a-f0-9]{24}$/i.test(body.replyToId)) {
+        return mobileError('invalid_reply', 'Choose a message from this chat to reply to.', 422);
+      }
+      const original = await MobileChatMessage.findOne({ _id: body.replyToId, threadId }).select('authorName text').lean();
+      if (!original) return mobileError('invalid_reply', 'That message is no longer available in this chat.', 422);
+      replyTo = { id: String(original._id), authorName: safeChatName(original.authorName), text: Array.from(original.text).slice(0, 240).join('') };
+    }
+    const payloadHash = createHash('sha256').update(replyTo ? JSON.stringify([text, replyTo.id]) : text).digest('hex');
     let message;
     let inserted = false;
     async function storeMessage(session = null) {
@@ -102,6 +112,7 @@ export async function POST(request, { params }) {
             idempotencyKey,
             payloadHash,
             text,
+            ...(replyTo ? { replyTo } : {}),
           },
         },
         { upsert: true, returnDocument: 'after', runValidators: true, includeResultMetadata: true, session },

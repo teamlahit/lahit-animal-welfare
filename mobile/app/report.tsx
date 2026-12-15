@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/friendly-error';
 import { useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
@@ -19,7 +20,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import BottomNav from '../components/BottomNav';
 import RescueCamera from '../components/RescueCamera';
 import WorkspaceHeader from '../components/WorkspaceHeader';
-import { colors, workspace, workspaceHeading } from '../components/theme';
+import { workspace, useValley, useScreenStyles, type, type Palette, makeWorkspaceHeading } from '../components/theme';
 import { requestPublicApi } from '../lib/api';
 import { useSession } from '../lib/session';
 import { EvidencePhoto, prepareEvidencePhoto, uploadEvidence } from '../lib/uploads';
@@ -42,6 +43,9 @@ function createUuid() {
 }
 
 export default function ReportRescueScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
+  const workspaceHeading = useScreenStyles(makeWorkspaceHeading);
   const { width } = useWindowDimensions();
   const isWide = width >= 960;
   const router = useRouter();
@@ -200,7 +204,7 @@ export default function ReportRescueScreen() {
       submissionKey.current = null;
       router.replace({ pathname: '/cases/[id]', params: { id: response.data.id } });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The report could not be sent. Your details are still here.');
+      setError(friendlyError(cause, 'The report could not be sent. Your details are still here.'));
     } finally {
       pending.current = false;
       setSubmitting(false);
@@ -260,15 +264,6 @@ export default function ReportRescueScreen() {
               <Text style={styles.sectionTitle}>Rescue details</Text>
               <Text style={styles.sectionHint}>Fields marked * are required.</Text>
             </View>
-            <Text style={styles.label}>Animal type *</Text>
-            <View style={styles.chipRow}>
-              {animalTypes.map((type) => (
-                <Pressable key={type} accessibilityRole="button" accessibilityState={{ selected: animalType === type }} onPress={() => setAnimalType(type)} style={[styles.chip, animalType === type && styles.chipSelected]}>
-                  <Text style={[styles.chipText, animalType === type && styles.chipTextSelected]}>{type}</Text>
-                </Pressable>
-              ))}
-            </View>
-
             <Text style={styles.label}>Landmark or exact location *</Text>
             <TextInput accessibilityLabel="Landmark or exact location" value={location} onChangeText={setLocation} maxLength={500} placeholder="e.g. Near the bus stand" placeholderTextColor={colors.muted} style={styles.input} />
 
@@ -284,6 +279,15 @@ export default function ReportRescueScreen() {
               </Pressable>
               {locationMessage ? <Text accessibilityRole="alert" style={styles.helper}>{locationMessage}</Text> : null}
             </> : null}
+
+            <Text style={styles.label}>Animal type *</Text>
+            <View style={styles.chipRow}>
+              {animalTypes.map((type) => (
+                <Pressable key={type} accessibilityRole="button" accessibilityState={{ selected: animalType === type }} onPress={() => setAnimalType(type)} style={[styles.chip, animalType === type && styles.chipSelected]}>
+                  <Text style={[styles.chipText, animalType === type && styles.chipTextSelected]}>{type}</Text>
+                </Pressable>
+              ))}
+            </View>
 
             <Text style={styles.label}>What happened? *</Text>
             <TextInput accessibilityLabel="What happened?" value={description} onChangeText={setDescription} multiline maxLength={5000} placeholder="Describe the animal’s condition and what help is needed." placeholderTextColor={colors.muted} style={[styles.input, styles.descriptionInput]} />
@@ -345,14 +349,14 @@ export default function ReportRescueScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
   content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 32 },
   contentWide: { maxWidth: 820, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 44 },
   heading: { marginBottom: 12 },
-  notice: { marginBottom: 14, padding: 14, borderWidth: 1, borderColor: '#ead3c5', borderRadius: 16, backgroundColor: '#fff8f2' },
-  noticeTitle: { color: '#8d5239', fontSize: 14, fontWeight: '800' },
+  notice: { marginBottom: 14, padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.amberSoft },
+  noticeTitle: { color: colors.amber, fontSize: 14, fontWeight: '800' },
   noticeBody: { marginTop: 4, color: colors.body, fontSize: 13, lineHeight: 19 },
   formCard: { marginBottom: 10, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: workspace.cardRadius, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   reference: { marginTop: 16, color: colors.ink, fontSize: 14, fontWeight: '800' },
@@ -362,10 +366,10 @@ const styles = StyleSheet.create({
   optionalLabel: { color: colors.muted, fontSize: 11, fontWeight: '600' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
-  chipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
+  chipSelected: { borderColor: colors.forest, backgroundColor: colors.button },
   chipText: { color: colors.body, fontSize: 13, fontWeight: '700' },
   chipTextSelected: { color: colors.white },
-  input: { minHeight: 48, paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa', color: colors.ink, fontSize: 15 },
+  input: { minHeight: 48, paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surfaceSoft, color: colors.ink, fontSize: 15 },
   coordinateRow: { flexDirection: 'row', gap: 9 },
   coordinateInput: { flex: 1, minWidth: 0 },
   helper: { marginTop: 6, color: colors.muted, fontSize: 12, lineHeight: 18 },
@@ -374,7 +378,7 @@ const styles = StyleSheet.create({
   photoActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
   photoButton: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.forest, borderRadius: 13, backgroundColor: colors.surface },
   photoButtonText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
-  photoPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: '#fbfcfa' },
+  photoPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surfaceSoft },
   photoThumbnail: { width: 58, height: 58, borderRadius: 10, backgroundColor: colors.border },
   photoCopy: { flex: 1, minWidth: 0 },
   photoName: { color: colors.ink, fontSize: 11, fontWeight: '800' },
@@ -383,8 +387,8 @@ const styles = StyleSheet.create({
   buttonMuted: { opacity: 0.55 },
   descriptionInput: { minHeight: 116, textAlignVertical: 'top', lineHeight: 19 },
   error: { marginTop: 13, color: colors.red, fontSize: 12, lineHeight: 18, fontWeight: '700' },
-  submitButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 18, borderRadius: 14, backgroundColor: colors.forest },
-  submitPressed: { backgroundColor: colors.forestDeep },
+  submitButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 18, borderRadius: 14, backgroundColor: colors.button },
+  submitPressed: { backgroundColor: colors.button },
   submitDisabled: { opacity: 0.6 },
   submitText: { color: colors.white, fontSize: 15, fontWeight: '900' },
   cancelButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 },

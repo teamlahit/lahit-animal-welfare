@@ -3,8 +3,8 @@ import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../components/WorkspaceHeader';
-import { publicForm as form } from '../components/publicForms';
-import { colors, workspaceHeading } from '../components/theme';
+import { usePublicForm } from '../components/publicForms';
+import { useValley, useScreenStyles, type, type Palette, makeWorkspaceHeading } from '../components/theme';
 import { requestPublicApi } from '../lib/api';
 
 type DonationSettings = {
@@ -17,6 +17,10 @@ type DonationSettings = {
 };
 
 export default function DonateScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
+  const workspaceHeading = useScreenStyles(makeWorkspaceHeading);
+  const form = usePublicForm();
   const router = useRouter();
   const [settings, setSettings] = useState<DonationSettings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -104,7 +108,7 @@ export default function DonateScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   loader: { marginTop: 28 },
   unavailable: { marginTop: 20 },
   detail: { color: colors.ink, fontSize: 16, fontWeight: '700' },

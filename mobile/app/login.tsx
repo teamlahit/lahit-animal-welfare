@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/friendly-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
@@ -16,11 +17,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import BrandLockup from '../components/BrandLockup';
-import { colors } from '../components/theme';
+import { useValley, useScreenStyles, type, type Palette } from '../components/theme';
 import { useSession } from '../lib/session';
 import { queueRecoveryEmail, takeRecoveryEmail } from '../lib/recovery-email';
 
 export default function LoginScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
   const { width } = useWindowDimensions();
   const isWide = width >= 1120;
   const router = useRouter();
@@ -86,7 +89,7 @@ export default function LoginScreen() {
       await login(email, password);
       router.replace('/cases');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not sign in. Please try again.');
+      setError(friendlyError(cause, 'Could not sign in. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -219,7 +222,7 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   flex: { flex: 1 },
   page: { flex: 1, backgroundColor: colors.canvas },
   content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 28 },
@@ -232,21 +235,21 @@ const styles = StyleSheet.create({
   loadingText: { color: colors.body, fontSize: 14, fontWeight: '600' },
   intro: { marginTop: 20, marginBottom: 20 },
   introWide: { marginTop: 48, marginBottom: 28 },
-  title: { color: colors.ink, fontSize: 34, fontWeight: '900', letterSpacing: -1.3 },
+  title: { fontFamily: type.display, color: colors.ink, fontSize: 34, letterSpacing: -1.3 },
   titleWide: { fontSize: 52, letterSpacing: -2.2 },
   subtitle: { maxWidth: 350, marginTop: 7, color: colors.body, fontSize: 15, lineHeight: 22 },
   card: { padding: 21, borderWidth: 1, borderColor: colors.border, borderRadius: 24, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
   cardWide: { width: 430, maxWidth: '48%', padding: 30, borderRadius: 26 },
   label: { color: colors.ink, fontSize: 14, fontWeight: '700' },
-  inputShell: { minHeight: 54, justifyContent: 'center', marginTop: 8, paddingHorizontal: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: '#fbfcfa' },
-  inputFocused: { borderColor: colors.forest, backgroundColor: colors.white },
-  input: { minHeight: 52, paddingVertical: 0, color: colors.ink, fontSize: 15 },
-  passwordHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 17 },
+  inputShell: { minHeight: 54, justifyContent: 'center', marginTop: 8, paddingHorizontal: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surfaceSoft },
+  inputFocused: { borderColor: colors.forest, backgroundColor: colors.surface },
+  input: { minHeight: 52, width: '100%', paddingVertical: 9, color: colors.ink, fontSize: 16, fontFamily: 'System' },
+  passwordHeading: { fontFamily: type.display, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 17 },
   showPassword: { color: colors.forest, fontSize: 12, fontWeight: '800' },
   errorBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginTop: 15, padding: 12, borderRadius: 13, backgroundColor: colors.redSoft },
   errorMark: { width: 18, height: 18, overflow: 'hidden', borderRadius: 99, color: colors.white, backgroundColor: colors.red, fontSize: 12, fontWeight: '900', textAlign: 'center', lineHeight: 18 },
   errorText: { flex: 1, color: colors.red, fontSize: 12, lineHeight: 18, fontWeight: '700' },
-  primaryButton: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 6, borderRadius: 15, backgroundColor: colors.forest },
+  primaryButton: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 6, borderRadius: 15, backgroundColor: colors.button },
   primaryPressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   primaryDisabled: { opacity: 0.45 },
   primaryText: { color: colors.white, fontSize: 15, fontWeight: '900', letterSpacing: 0.2 },

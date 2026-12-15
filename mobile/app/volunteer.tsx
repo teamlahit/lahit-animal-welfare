@@ -1,10 +1,11 @@
+import { friendlyError } from '../lib/friendly-error';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../components/WorkspaceHeader';
-import { publicForm as form } from '../components/publicForms';
-import { colors, workspaceHeading } from '../components/theme';
+import { usePublicForm } from '../components/publicForms';
+import { useValley, useScreenStyles, type, type Palette, makeWorkspaceHeading } from '../components/theme';
 import { requestPublicApi } from '../lib/api';
 
 const defaultActivities = [
@@ -17,6 +18,10 @@ const defaultActivities = [
 ];
 
 export default function VolunteerApplicationScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
+  const workspaceHeading = useScreenStyles(makeWorkspaceHeading);
+  const form = usePublicForm();
   const router = useRouter();
   const [activities, setActivities] = useState(defaultActivities);
   const [contact, setContact] = useState({ name: '', email: '', phone: '', location: '' });
@@ -63,7 +68,7 @@ export default function VolunteerApplicationScreen() {
       if (!result.success) throw new Error('Your application could not be sent. Please try again.');
       setSubmitted(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Your application could not be sent. Please try again.');
+      setError(friendlyError(cause, 'Your application could not be sent. Please try again.'));
     } finally {
       pending.current = false;
       setSubmitting(false);
@@ -123,6 +128,7 @@ export default function VolunteerApplicationScreen() {
 }
 
 function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { label: string }) {
+  const form = usePublicForm();
   return (
     <>
       <Text style={form.label}>{label}</Text>
@@ -131,10 +137,10 @@ function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { l
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { maxWidth: '100%', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSoft },
-  checked: { borderColor: colors.forestDeep, backgroundColor: colors.forestDeep },
+  checked: { borderColor: colors.forestDeep, backgroundColor: colors.button },
   choiceText: { color: colors.ink, fontSize: 13, fontWeight: '700' },
   checkedText: { color: colors.white },
 });

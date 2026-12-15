@@ -35,7 +35,16 @@ async function requestJson(endpoint: URL, init: RequestInit) {
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(endpoint.toString(), { ...init, headers });
+  if (init.signal || (init.method && init.method !== 'GET')) {
+    return fetch(endpoint.toString(), { ...init, headers });
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    return await fetch(endpoint.toString(), { ...init, headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function requestApi(path: string, init: RequestInit = {}) {
@@ -72,7 +81,7 @@ export function publicSiteUrl(path: string) {
   return new URL(path.replace(/^\/+/, ''), `${new URL(apiBaseUrl).origin}/`).toString();
 }
 
-export async function requestPublicApi<T>(resource: 'animals' | 'adoption-inquiries' | 'rescue-reports' | 'volunteers' | 'settings' | 'auth/forgot', body?: object, headers?: HeadersInit) {
+export async function requestPublicApi<T>(resource: 'blogs' | 'animals' | 'adoption-inquiries' | 'rescue-reports' | 'volunteers' | 'settings' | 'auth/forgot', body?: object, headers?: HeadersInit) {
   const url = publicSiteUrl(`/api/${resource}/`);
   if (!url) throw new Error('The LAHIT server address is missing.');
   const response = await requestJson(new URL(url), {

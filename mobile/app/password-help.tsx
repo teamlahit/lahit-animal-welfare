@@ -1,14 +1,19 @@
+import { friendlyError } from '../lib/friendly-error';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../components/WorkspaceHeader';
-import { publicForm as form } from '../components/publicForms';
-import { colors, workspaceHeading } from '../components/theme';
+import { usePublicForm } from '../components/publicForms';
+import { useValley, useScreenStyles, type, type Palette, makeWorkspaceHeading } from '../components/theme';
 import { requestApi, responseData } from '../lib/api';
 import { queueRecoveryEmail, takeRecoveryEmail } from '../lib/recovery-email';
 
 export default function PasswordHelpScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
+  const workspaceHeading = useScreenStyles(makeWorkspaceHeading);
+  const form = usePublicForm();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [resetId, setResetId] = useState('');
@@ -64,7 +69,7 @@ export default function PasswordHelpScreen() {
         setDone(true);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Password recovery is unavailable. Try again.');
+      setError(friendlyError(cause, 'Password recovery is unavailable. Try again.'));
     } finally {
       pending.current = false;
       setWorking(false);
@@ -117,7 +122,7 @@ export default function PasswordHelpScreen() {
     </SafeAreaView>
   );
 }
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   passwordLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   link: { minHeight: 44, justifyContent: 'center' },

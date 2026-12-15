@@ -1,21 +1,20 @@
 import * as Notifications from 'expo-notifications';
-import { useRootNavigationState, useRouter } from 'expo-router';
+import { useRootNavigationState, useRouter, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { firebaseInBuild, refreshNotificationRegistration } from '../lib/notifications';
+import { firebaseInBuild } from '../lib/notifications';
+import { useNotificationStore } from './NotificationSettingsProvider';
+import { useChatUnread } from './ChatUnreadProvider';
 import { useSession } from '../lib/session';
 
-if (firebaseInBuild) {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false,
-    }),
-  });
-}
-
 export default function MobileNotifications() {
-  const { status, user, apiFetch, readCache } = useSession();
+  const { status, user, readCache } = useSession();
+  const store = useNotificationStore();
+  const { refresh: refreshUnread } = useChatUnread();
   const router = useRouter();
+  const path = usePathname();
+  const currentPath = useRef(path);
+  currentPath.current = path;
   const navigationKey = useRootNavigationState()?.key;
   const accountId = user?.id;
   const openedNotification = useRef<string | null>(null);
@@ -23,19 +22,37 @@ export default function MobileNotifications() {
   useEffect(() => {
     if (!firebaseInBuild || status !== 'signedIn' || !accountId || !navigationKey) return;
     let active = true;
+    const allowed = (data: Notifications.NotificationContent['data']) => {
+      if (data?.accountId !== accountId || data?.actorId === accountId) return false;
+      const state = store?.getSnapshot().state;
+      const kind = data.kind;
+      if (kind !== 'chat' && kind !== 'newRescue' && kind !== 'caseUpdate') return false;
+      return !!state?.preferences[kind];
+    };
+    Notifications.setNotificationHandler({
+      handleNotification: async ({ request }) => {
+        const data = request.content.data;
+        const inThread = data?.kind === 'chat' && currentPath.current === '/chat/' + data.threadId;
+        const show = active && allowed(data) && !inThread;
+        return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+      },
+    });
     const refresh = (token?: string) => {
-      if (active) void refreshNotificationRegistration(apiFetch, accountId, token).catch(() => {});
+      if (active) store?.refreshRegistration(token);
     };
     const invalidate = (data: Notifications.NotificationContent['data']) => {
-      if (data?.accountId !== accountId) return;
-      if (data.kind === 'chat') readCache.invalidate('chat/threads');
+      if (data?.accountId !== accountId || data.actorId === accountId) return;
+      if (data.kind === 'chat') {
+        readCache.invalidate('chat/threads');
+        if (data.threadId === 'team' || data.threadId === 'staff') refreshUnread(data.threadId);
+      }
       if (data.kind === 'newRescue' || data.kind === 'caseUpdate') readCache.invalidate('reports');
     };
     const open = (response: Notifications.NotificationResponse | null) => {
       if (!active || !response) return;
       void Notifications.clearLastNotificationResponseAsync().catch(() => {});
       const { identifier, content: { data } } = response.notification.request;
-      if (data?.accountId !== accountId) return;
+      if (data?.accountId !== accountId || data.actorId === accountId) return;
       if (openedNotification.current === identifier) return;
       openedNotification.current = identifier;
       invalidate(data);
@@ -54,15 +71,15 @@ export default function MobileNotifications() {
     const responses = Notifications.addNotificationResponseReceivedListener(open);
     const received = Notifications.addNotificationReceivedListener(({ request }) => invalidate(request.content.data));
     void Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
-    refresh();
     return () => {
       active = false;
+      Notifications.setNotificationHandler(null);
       foreground.remove();
       rotation.remove();
       responses.remove();
       received.remove();
     };
-  }, [accountId, apiFetch, navigationKey, readCache, router, status]);
+  }, [accountId, navigationKey, readCache, refreshUnread, router, status, store]);
 
   return null;
 }

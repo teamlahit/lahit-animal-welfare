@@ -1,3 +1,4 @@
+import { friendlyError } from '../../lib/friendly-error';
 /* eslint-disable jsx-a11y/alt-text */
 import { useCallback, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
@@ -20,7 +21,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
 import StatusBadge from '../../components/StatusBadge';
-import { colors, workspace } from '../../components/theme';
+import { workspace, useValley, useScreenStyles, type, type Palette } from '../../components/theme';
 import { ApiError } from '../../lib/api';
 import { confirmAction } from '../../lib/confirmAction';
 import { canKeepCachedRead } from '../../lib/api';
@@ -62,6 +63,8 @@ function formatDate(value?: string) {
 }
 
 export default function CaseDetailScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
   const { width } = useWindowDimensions();
   const isWide = width >= 960;
   const router = useRouter();
@@ -103,7 +106,7 @@ export default function CaseDetailScreen() {
       if (version === reportLoad.current) setReport(response.data);
     } catch (cause) {
       if (version === reportLoad.current && (!cached || !canKeepCachedRead(cause))) {
-        setError(cause instanceof Error ? cause.message : 'Could not load this case. Please try again.');
+        setError(friendlyError(cause, 'Could not load this case. Please try again.'));
       }
     } finally {
       if (version === reportLoad.current) setLoading(false);
@@ -155,7 +158,7 @@ export default function CaseDetailScreen() {
       setReport(response.data);
       await loadActivity(true);
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'Could not update this case.');
+      setActionError(friendlyError(cause, 'Could not update this case.'));
       await loadReport(true);
       await loadActivity(true);
     } finally {
@@ -225,7 +228,7 @@ export default function CaseDetailScreen() {
       await loadReport(true);
       await loadActivity(true);
     } catch (cause) {
-      setUpdateError(cause instanceof Error ? cause.message : 'Could not save this update. Your text is still here.');
+      setUpdateError(friendlyError(cause, 'Could not save this update. Your text is still here.'));
       if (cause instanceof ApiError && cause.status === 409) {
         await loadReport(true);
         await loadActivity(true);
@@ -455,12 +458,12 @@ export default function CaseDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   flex: { flex: 1 },
   page: { flex: 1, backgroundColor: colors.canvas },
   content: { width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: workspace.gutter, paddingTop: workspace.topSpacing, paddingBottom: 30, gap: 14 },
   contentWide: { maxWidth: 1000, paddingHorizontal: 30, paddingTop: 30, paddingBottom: 42, gap: 17 },
-  heroCard: { padding: 22, borderRadius: 25, backgroundColor: colors.forestDeep },
+  heroCard: { padding: 22, borderRadius: 25, backgroundColor: colors.button },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   caseLabel: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   caseDot: { width: 6, height: 6, borderRadius: 99, backgroundColor: '#d3a18b' },
@@ -473,7 +476,7 @@ const styles = StyleSheet.create({
   directionsButton: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 5 },
   directionsText: { color: '#e9cbb9', fontSize: 11, fontWeight: '900' },
   duplicateSummary: { marginTop: 12, color: '#d8e5da', fontSize: 11, fontWeight: '700' },
-  closedNotice: { padding: 15, borderRadius: 16, backgroundColor: '#edf1ec' },
+  closedNotice: { padding: 15, borderRadius: 16, backgroundColor: colors.surfaceSoft },
   closedNoticeTitle: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   closedNoticeBody: { marginTop: 4, color: colors.body, fontSize: 11, lineHeight: 16 },
   infoCard: { padding: 21, borderWidth: 1, borderColor: colors.border, borderRadius: 22, backgroundColor: colors.surface, shadowColor: colors.ink, shadowOpacity: 0.025, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
@@ -488,9 +491,9 @@ const styles = StyleSheet.create({
   dateLabel: { color: colors.muted, fontSize: 11, fontWeight: '700' },
   dateValue: { flex: 1, color: colors.body, fontSize: 11, fontWeight: '700', textAlign: 'right' },
   reporterName: { marginTop: 5, marginBottom: 12, color: colors.body, fontSize: 12 },
-  contactRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingHorizontal: 11, paddingVertical: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: '#fbfcfa' },
+  contactRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingHorizontal: 11, paddingVertical: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surfaceSoft },
   contactPressed: { backgroundColor: colors.surfaceSoft },
-  contactIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#e8f0e9' },
+  contactIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: colors.surfaceSoft },
   contactIconText: { color: colors.forest, fontSize: 12, fontWeight: '900' },
   contactCopy: { flex: 1 },
   contactLabel: { color: colors.muted, fontSize: 9, fontWeight: '800' },
@@ -502,28 +505,28 @@ const styles = StyleSheet.create({
   inlineActionButton: { marginTop: 0 },
   buttonDisabled: { opacity: 0.52 },
   assigneeList: { gap: 8, marginTop: 16, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  volunteerOption: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa' },
+  volunteerOption: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surfaceSoft },
   volunteerOptionPressed: { backgroundColor: colors.surfaceSoft },
   volunteerName: { color: colors.ink, fontSize: 12, fontWeight: '900' },
   volunteerEmail: { marginTop: 3, color: colors.muted, fontSize: 10 },
   formBlock: { gap: 9, marginTop: 16, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   formLabel: { color: colors.body, fontSize: 11, fontWeight: '800' },
   formHint: { color: colors.muted, fontSize: 11, lineHeight: 17 },
-  duplicateOption: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa' },
+  duplicateOption: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surfaceSoft },
   duplicateOptionSelected: { borderColor: colors.forest, backgroundColor: colors.surfaceSoft },
-  textInput: { minHeight: 78, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa', color: colors.ink, fontSize: 12, lineHeight: 18, textAlignVertical: 'top' },
+  textInput: { minHeight: 78, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surfaceSoft, color: colors.ink, fontSize: 12, lineHeight: 18, textAlignVertical: 'top' },
   noteInput: { minHeight: 112, marginTop: 12, marginBottom: 12 },
   photoActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  photoButton: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: '#fbfcfa' },
+  photoButton: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surfaceSoft },
   photoButtonText: { color: colors.forest, fontSize: 11, fontWeight: '800' },
-  photoPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, padding: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: '#fbfcfa' },
+  photoPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, padding: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surfaceSoft },
   photoThumbnail: { width: 52, height: 52, borderRadius: 9, backgroundColor: colors.surfaceSoft },
   photoCopy: { flex: 1 },
   removePhotoButton: { paddingHorizontal: 8, paddingVertical: 7 },
   removePhotoText: { color: colors.red, fontSize: 10, fontWeight: '900' },
   milestoneRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 8, marginBottom: 12 },
   milestoneChip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 99, backgroundColor: colors.surface },
-  milestoneChipSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
+  milestoneChipSelected: { borderColor: colors.forest, backgroundColor: colors.button },
   milestoneText: { color: colors.body, fontSize: 10, fontWeight: '700' },
   milestoneTextSelected: { color: colors.white },
   activityItem: { flexDirection: 'row', gap: 10, marginTop: 15 },
@@ -544,7 +547,7 @@ const styles = StyleSheet.create({
   errorIconText: { color: colors.red, fontSize: 20, fontWeight: '900' },
   stateTitle: { marginTop: 14, color: colors.ink, fontSize: 18, fontWeight: '900' },
   stateBody: { marginTop: 7, color: colors.body, fontSize: 12, lineHeight: 19, textAlign: 'center' },
-  primaryButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', marginTop: 18, borderRadius: 13, backgroundColor: colors.forest },
+  primaryButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', marginTop: 18, borderRadius: 13, backgroundColor: colors.button },
   primaryButtonText: { color: colors.white, fontSize: 12, fontWeight: '900' },
   secondaryButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', marginTop: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surfaceSoft },
   secondaryButtonText: { color: colors.forest, fontSize: 12, fontWeight: '800' },

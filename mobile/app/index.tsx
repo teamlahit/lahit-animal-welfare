@@ -1,153 +1,222 @@
-import { useCallback } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import BrandLockup from '../components/BrandLockup';
-import RescueFrame from '../components/RescueFrame';
-import { colors } from '../components/theme';
+import NotificationSettings from '../components/NotificationSettings';
 import { useSession } from '../lib/session';
+import FieldHero, { Cover } from '../components/FieldHero';
+import { type, useScreenStyles } from '../components/theme';
+import { ValleyIcon } from '../components/ValleyArt';
+import ValleyDock from '../components/ValleyDock';
+import type { Palette } from '../components/theme';
+import { bookmarkIds, saveBookmarks, loadStories, readIds, recentStories, savedStories, saveReadIds, type Story } from '../lib/stories';
 
-const portrait = require('../assets/rescue-portrait.webp');
 const services = [
-  { label: 'Find a pet', accessibilityLabel: 'Adopt an animal', route: '/adoption', glyph: '⌂' },
-  { label: 'Volunteer', accessibilityLabel: 'Volunteer', route: '/volunteer', glyph: null },
-  { label: 'Donate', accessibilityLabel: 'Donate', route: '/donate', glyph: '♡' },
+  ['adopt', 'Adopt', '/adoption'],
+  ['volunteer', 'Volunteer', '/volunteer'],
+  ['donate', 'Donate', '/donate'],
 ] as const;
 
 export default function IndexScreen() {
   const { status } = useSession();
+  const team = status === 'signedIn';
   const router = useRouter();
-  const { width, height } = useWindowDimensions();
-  const compact = width < 360 || height < 760;
-  const photoHeight = Math.max(162, Math.min(320, width - 36, (height - 360) * 0.72));
+  const s = useScreenStyles(makeStyles);
+  const [tab, setTab] = useState<'Home' | 'Stories' | 'Saved'>('Home');
+  const stories = tab !== 'Home';
+  const savedOnly = tab === 'Saved';
+  const [saved, setSaved] = useState<string[]>([]);
+  const [progress, setProgress] = useState(0);
+  const reading = useRef({ height: 0, content: 0, offset: 0 });
+  function updateProgress(change: Partial<typeof reading.current>) {
+    const { height, content, offset } = Object.assign(reading.current, change);
+    if (content && height) setProgress(Math.min(1, (Math.max(0, offset) + height) / content));
+  }
+  useEffect(() => { void bookmarkIds().then(setSaved); }, []);
+  const [posts, setPosts] = useState(() => recentStories() || []);
+  const [seen, setSeen] = useState<string[]>([]);
+  const { alerts } = useLocalSearchParams<{ alerts?: string }>();
+  const [panel, setPanel] = useState<Story | 'alerts' | null>(alerts === 'open' ? 'alerts' : null);
+  function closePanel() {
+    setPanel(null);
+    if (alerts === 'open') {
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+    }
+  }
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [reduced, setReduced] = useState(true);
+  const unread = posts.filter(p => !seen.includes(p._id));
+
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => sub.remove();
+  }, []);
+
+  const refresh = useCallback(async (force = false) => {
+    if (force) setRefreshing(true);
+    try {
+      setPosts(await loadStories(force));
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setRefreshing(false);
+      setLoaded(true);
+    }
+  }, []);
 
   useFocusEffect(useCallback(() => {
-    if (Platform.OS === 'web') return;
-    const entry = StatusBar.pushStackEntry({ barStyle: 'light-content' });
-    return () => StatusBar.popStackEntry(entry);
-  }, []));
+    let active = true;
+    void readIds().then(ids => { if (active) setSeen(ids); });
+    if (!recentStories()) void savedStories().then(saved => {
+      if (active && !recentStories()) setPosts(saved);
+    });
+    void refresh();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    return () => { active = false; sub.remove(); };
+  }, [refresh]));
 
-  if (status === 'signedIn') return <Redirect href="/cases" />;
+  function open(post: Story) {
+    reading.current = { height: 0, content: 0, offset: 0 };
+    setProgress(0);
+    setPanel(post);
+    if (!seen.includes(post._id)) {
+      const ids = [post._id, ...seen];
+      setSeen(ids);
+      void saveReadIds(ids);
+    }
+  }
 
-  if (status === 'loading') {
+  const article = panel && panel !== 'alerts' ? panel : null;
+  const bookmarked = article && saved.includes(article._id);
+  function bookmark() {
+    if (!article) return;
+    const next = bookmarked ? saved.filter(id => id !== article._id) : [article._id, ...saved];
+    setSaved(next);
+    void saveBookmarks(next);
+  }
+
+  function row(post: Story) {
     return (
-      <SafeAreaView style={[styles.page, styles.loading]}>
-        <BrandLockup markOnly />
-        <ActivityIndicator color={colors.rescueAmber} size="large" />
-        <Text style={styles.location}>Connecting to LAHIT…</Text>
-      </SafeAreaView>
+      <Pressable key={post._id} accessibilityRole="button" style={s.row} onPress={() => open(post)}>
+        <View style={s.thumb}><Cover post={post} /></View>
+        <View style={s.flex}>
+          <Text style={s.title}>{post.title}</Text>
+          <Text style={s.category}>{post.category}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={19} color={s.title.color} />
+      </Pressable>
     );
   }
 
+  const visible = stories ? posts.filter(p => !savedOnly || saved.includes(p._id)) : [posts.find(post => post.featured) ?? posts[0]].filter((post): post is Story => !!post);
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={[styles.content, compact && styles.compactContent]}>
-        <View style={styles.header}>
-          <View style={styles.brand}>
-            <BrandLockup markOnly />
-            <View style={styles.brandText}>
-              <Text style={styles.brandName}>LAHIT</Text>
-              <Text style={styles.location}>Uttarkashi</Text>
-            </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Staff and volunteer sign-in"
-            onPress={() => router.push('/login')}
-            style={({ pressed }) => [styles.teamLink, pressed && styles.dimmed]}
-          >
-            <Text style={styles.teamLabel}>Team sign-in</Text>
-          </Pressable>
-        </View>
-
-        <View style={[styles.focus, compact && styles.compactFocus]}>
-          <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>
-            See an animal{ '\n' }in need?
-          </Text>
-          <View style={[styles.portrait, { height: photoHeight }]}>
-            <Image accessible={false} source={portrait} resizeMode="cover" style={styles.image} />
-            <View pointerEvents="none" style={styles.frameInset}>
-              <RescueFrame color={colors.rescueAmber} />
-            </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint="Opens the camera. A photo is optional."
-            onPress={() => router.push({ pathname: '/report', params: { photo: 'camera' } })}
-            style={({ pressed }) => [styles.rescueButton, pressed && styles.rescuePressed]}
-          >
-            <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.cameraIcon}>
-              <View style={styles.cameraCap} />
-              <View style={styles.cameraLens} />
-            </View>
-            <Text style={styles.rescueLabel}>Report a rescue</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/report')} style={({ pressed }) => [styles.skip, pressed && styles.dimmed]}>
-            <Text style={styles.skipLabel}>Report without a photo</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.services}>
-          {services.map(({ label, accessibilityLabel, route, glyph }, index) => (
-            <Pressable
-              key={route}
-              accessibilityRole="button"
-              accessibilityLabel={accessibilityLabel}
-              onPress={() => router.push(route)}
-              style={({ pressed }) => [styles.service, index > 0 && styles.serviceDivider, pressed && styles.servicePressed]}
-            >
-              {glyph ? (
-                <Text accessible={false} importantForAccessibility="no" style={styles.serviceGlyph}>{glyph}</Text>
-              ) : (
-                <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.person}>
-                  <View style={styles.personHead} />
-                  <View style={styles.personBody} />
-                </View>
-              )}
-              <Text style={styles.serviceLabel}>{label}</Text>
+    <SafeAreaView style={s.page}>
+      <View style={s.shell}>
+        <ScrollView key={tab} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh(true)} />}>
+          {!stories && <>
+            <FieldHero team={team} loading={status === 'loading'}
+              alerts={() => setPanel('alerts')} profile={() => router.navigate('/login')} />
+            <Pressable accessibilityRole="button" onPress={() => router.push('/report')} style={({ pressed }) => [s.report, pressed && { opacity: .8 }]}>
+              <ValleyIcon name="siren" size={66} />
+              <Text style={s.reportText}>Report a rescue</Text>
+              <Ionicons name="arrow-forward-circle" size={30} color="#fffdf7" />
             </Pressable>
-          ))}
-        </View>
-      </ScrollView>
+            <View style={s.actions}>
+              {services.map(([icon, label, path], i) => (
+                <Pressable accessibilityRole="button" key={path} onPress={() => router.push(path)}
+                  style={({ pressed }) => [s.action, !!i && s.divider, pressed && { opacity: 0.6 }]}>
+                  <ValleyIcon name={icon} size={75} />
+                  <Text style={s.actionText}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>}
+          <View style={s.content}>
+            {stories && <View style={s.top}>
+              <Text accessibilityRole="header" style={s.heading}>{savedOnly ? 'Saved stories' : 'From the field'}</Text>
+              {!savedOnly && <Pressable style={s.icon} accessibilityLabel="Story notifications" onPress={() => setPanel('alerts')}>
+                <Ionicons name="notifications-outline" size={22} color={s.title.color} />
+              </Pressable>}
+            </View>}
+            {error && <Pressable onPress={() => void refresh(true)}><Text style={s.actionText}>{posts.length ? 'Showing saved stories.' : 'Could not load stories.'} Tap to retry.</Text></Pressable>}
+            {!stories && !!visible.length && <View style={s.top}><Text style={s.heading}>From the field</Text><Pressable onPress={() => setTab('Stories')}><Text style={s.category}>All stories ›</Text></Pressable></View>}
+            {loaded && !error && !visible.length && (stories || !posts.length) && <Text style={s.category}>{stories && savedOnly ? 'Bookmarks are saved on this device.' : 'No stories published yet.'}</Text>}
+            {visible.map(row)}
+          </View>
+        </ScrollView>
+        <ValleyDock active={tab} tabs={[
+          { key: 'Home', label: 'Home', art: 'home', onPress: () => setTab('Home') },
+          { key: 'Stories', label: 'Stories', art: 'stories', onPress: () => setTab('Stories') },
+          { key: 'Saved', label: 'Saved', art: 'saved', onPress: () => setTab('Saved') },
+          ...(team ? [{ key: 'Team', label: 'Team', art: 'team' as const, onPress: () => router.navigate('/cases') }] : []),
+        ]} />
+      </View>
+      <Modal visible={!!panel} animationType={reduced ? 'none' : 'slide'} onRequestClose={closePanel}>
+        <SafeAreaView style={s.page}>
+          <View style={s.shell}>
+            <View style={s.top}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.icon} onPress={closePanel}>
+                <Ionicons name="arrow-back" size={22} color={s.title.color} />
+              </Pressable>
+              <Text style={s.title}>{article ? 'Field stories' : 'Notifications'}</Text>
+              {article ? <Pressable accessibilityRole="button" accessibilityLabel="Bookmark" accessibilityState={{ selected: !!bookmarked }} style={s.icon} onPress={bookmark}>
+                <Ionicons name={bookmarked ? 'bookmark' : 'bookmark-outline'} color={s.title.color} size={23} />
+              </Pressable> : <View style={s.icon} />}
+            </View>
+            <ScrollView key={article?._id || 'alerts'} contentContainerStyle={s.content} scrollEventThrottle={32}
+              onLayout={article ? e => updateProgress({ height: e.nativeEvent.layout.height }) : undefined}
+              onContentSizeChange={article ? (_, content) => updateProgress({ content }) : undefined}
+              onScroll={article ? e => updateProgress({ offset: e.nativeEvent.contentOffset.y }) : undefined}>
+              {article ? <>
+                <Text style={s.label}>{article.category}</Text>
+                <Text accessibilityRole="header" style={s.headline}>{article.title}</Text>
+                <Text style={s.date}>{new Date(article.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
+                <View style={s.cover}><Cover post={article} /></View>
+                {article.content.split(/\n\s*\n/).map((text, i) => <Text key={i} selectable style={i ? s.body : s.lead}>{text}</Text>)}
+              </> : <>
+                {team && <NotificationSettings />}
+                <Text style={s.heading}>Unread stories</Text>
+                {unread.map(row)}
+                {!unread.length && <Text style={s.category}>{error ? 'Stories unavailable offline.' : loaded ? 'You’re all caught up.' : 'Checking for stories…'}</Text>}
+              </>}
+            </ScrollView>
+            {article && <View style={s.track}><View style={{ height: 5, backgroundColor: s.title.color, width: `${progress * 100}%` }} /></View>}
+          </View>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.rescueNight },
-  loading: { alignItems: 'center', justifyContent: 'center', gap: 16 },
-  content: { flexGrow: 1, width: '100%', maxWidth: 650, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 9, paddingBottom: 14 },
-  compactContent: { paddingTop: 4, paddingBottom: 9 },
-  header: { minHeight: 57, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brandText: { flexShrink: 1, gap: 1 },
-  brandName: { color: colors.rescueCream, fontSize: 22, fontWeight: '900', letterSpacing: 1.1 },
-  location: { color: colors.rescueMuted, fontSize: 13 },
-  teamLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#607568', borderRadius: 12 },
-  teamLabel: { color: colors.rescueCream, fontSize: 13, fontWeight: '700' },
-  focus: { paddingTop: 23 },
-  compactFocus: { paddingTop: 14 },
-  title: { color: colors.rescueCream, fontSize: 43, lineHeight: 45, fontWeight: '900', letterSpacing: -1.5 },
-  compactTitle: { fontSize: 34, lineHeight: 37, letterSpacing: -0.9 },
-  portrait: { position: 'relative', marginTop: 15, backgroundColor: '#182f24', borderRadius: 23, overflow: 'hidden' },
-  image: { width: '100%', height: '100%' },
-  frameInset: { position: 'absolute', top: 17, bottom: 17, left: 21, right: 21 },
-  rescueButton: { minHeight: 55, marginTop: 15, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, borderRadius: 15, backgroundColor: colors.rescueAmber },
-  rescuePressed: { backgroundColor: '#ffca72' },
-  rescueLabel: { flexShrink: 1, color: colors.rescueNight, fontSize: 18, fontWeight: '900' },
-  cameraIcon: { width: 25, height: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderRadius: 4, borderColor: colors.rescueNight },
-  cameraCap: { position: 'absolute', top: -5, left: 6, width: 9, height: 3, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: colors.rescueNight },
-  cameraLens: { width: 8, height: 8, borderWidth: 2, borderColor: colors.rescueNight, borderRadius: 5 },
-  skip: { minHeight: 46, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
-  skipLabel: { color: colors.rescueCream, fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  dimmed: { opacity: 0.7 },
-  services: { marginTop: 7, flexDirection: 'row', borderRadius: 17, backgroundColor: colors.rescueCream, overflow: 'hidden' },
-  service: { flex: 1, minWidth: 0, minHeight: 63, padding: 6, justifyContent: 'center', alignItems: 'center', gap: 4 },
-  serviceDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#c8cfc3' },
-  servicePressed: { backgroundColor: '#e0e7d5' },
-  serviceGlyph: { color: colors.rescueNight, fontSize: 25, lineHeight: 27, fontWeight: '700' },
-  person: { width: 23, height: 27, justifyContent: 'center', alignItems: 'center', gap: 2 },
-  personHead: { width: 9, height: 9, borderWidth: 2, borderColor: colors.rescueNight, borderRadius: 5 },
-  personBody: { width: 17, height: 9, borderWidth: 2, borderColor: colors.rescueNight, borderTopLeftRadius: 7, borderTopRightRadius: 7, borderBottomWidth: 0 },
-  serviceLabel: { color: colors.rescueNight, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+const makeStyles = (colors: Palette) => StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.canvas },
+  shell: { width: '100%', maxWidth: 640, flex: 1, alignSelf: 'center' },
+  flex: { flex: 1 },
+  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 9 },
+  content: { paddingHorizontal: 20, paddingBottom: 28, gap: 12 },
+  report: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.rescueAmber, marginTop: -42, marginHorizontal: 20, borderRadius: 24, paddingLeft: 6, paddingRight: 14, minHeight: 62, elevation: 4 },
+  reportText: { flex: 1, fontFamily: type.display, fontSize: 23, color: '#fffdf7' },
+  actions: { flexDirection: 'row', paddingVertical: 21 },
+  action: { flex: 1, alignItems: 'center', gap: 5 },
+  divider: { borderLeftWidth: 1, borderColor: colors.border },
+  actionText: { fontFamily: 'DMBold', fontSize: 16, color: colors.ink },
+  heading: { fontFamily: type.display, color: colors.ink, fontSize: 25, letterSpacing: -1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surfaceSoft, padding: 10, borderRadius: 20 },
+  title: { color: colors.ink, fontFamily: 'DMBold', fontSize: 17, letterSpacing: -0.4 },
+  category: { color: colors.ink, fontFamily: 'DM', fontSize: 13, marginTop: 5 },
+  thumb: { width: 84, height: 84, borderRadius: 15, overflow: 'hidden' },
+  cover: { height: 260, backgroundColor: colors.surfaceSoft, borderRadius: 20, overflow: 'hidden' },
+  label: { fontFamily: 'DMBold', color: colors.ink, textTransform: 'uppercase', letterSpacing: 2, fontSize: 13, marginTop: 12 },
+  headline: { fontFamily: type.display, fontSize: 32, lineHeight: 37, color: colors.ink },
+  date: { fontFamily: 'DM', color: colors.ink, fontSize: 15 },
+  lead: { fontFamily: 'DMBold', fontSize: 21, lineHeight: 27, color: colors.ink },
+  body: { fontFamily: 'DM', fontSize: 18, lineHeight: 27, color: colors.ink },
+  track: { margin: 17, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.border },
 });

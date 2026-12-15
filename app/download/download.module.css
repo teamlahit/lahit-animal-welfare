@@ -97,24 +97,103 @@
   outline-offset: 4px;
 }
 
-.art {
+.showcase {
   position: relative;
-  min-height: 11rem;
-  overflow: hidden;
-  background: #21493b;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1.15rem;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 1.65rem 0.75rem 1.45rem;
+  background: radial-gradient(ellipse at 50% 36%, #5b8b63 0%, #2d5843 40%, #173c30 76%);
 }
 
-.photo {
-  object-fit: cover;
-  object-position: 65% 44%;
-}
-
-.art::after {
+.showcase::before {
   position: absolute;
-  inset: 0;
+  inset: 5% -9% -5%;
   content: '';
-  background: linear-gradient(180deg, #082c2152, transparent 38%);
   pointer-events: none;
+  background: repeating-radial-gradient(ellipse at 50% 52%, #c7edb51f 0 1px, transparent 2px 27px);
+  mask-image: radial-gradient(ellipse, #000, transparent 72%);
+}
+
+.srOnly,
+.choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.phone {
+  z-index: 0;
+  width: clamp(10rem, 51vw, 14.25rem);
+  padding: 5px;
+  border: 1px solid #90ac97;
+  border-radius: 1.65rem;
+  background: linear-gradient(140deg, #667f70, #0d2019 25%, #112a20 80%, #587260);
+  box-shadow: 0 22px 34px #051b13a8, 0 0 0 1px #091a12;
+}
+
+.screen {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1080 / 2340;
+  border-radius: 1.32rem;
+  background: #f5f3e7;
+}
+
+.preview {
+  visibility: hidden;
+  object-fit: cover;
+}
+
+.showcase:has(input[value='home']:checked) .preview:nth-child(1),
+.showcase:has(input[value='stories']:checked) .preview:nth-child(2),
+.showcase:has(input[value='rescue']:checked) .preview:nth-child(3) {
+  visibility: visible;
+}
+
+.switcher {
+  z-index: 0;
+  display: flex;
+  gap: 0.125rem;
+  max-width: 100%;
+  padding: 0.25rem;
+  border: 1px solid #b8d9bc55;
+  border-radius: 2rem;
+  background: #092d22;
+}
+
+.choice {
+  position: relative;
+  cursor: pointer;
+}
+
+.choice span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  padding: 0.5rem clamp(0.45rem, 1.2vw, 0.85rem);
+  border-radius: 2rem;
+  color: #e0f0e5;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.choice input:checked + span {
+  background: #dfff62;
+  color: #0b3324;
+}
+
+.choice input:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
 }
 
 @media (min-width: 768px) {
@@ -129,13 +208,7 @@
     justify-content: center;
   }
 
-  .photo {
-    object-position: 72% center;
-  }
-
-  .art::after {
-    background: linear-gradient(90deg, #082c215e, transparent 42%);
-  }
+  .phone { width: clamp(10rem, 37vh, 14.25rem); }
 }
 
 @media (min-width: 768px) and (max-height: 700px) {
@@ -158,8 +231,14 @@
   .android { animation-delay: 105ms; }
   .iphone { animation-delay: 155ms; }
 
-  .photo {
-    animation: reveal 0.85s cubic-bezier(0.2, 0.7, 0.25, 1) both;
+  .phone {
+    animation: phone-enter 0.85s cubic-bezier(0.2, 0.7, 0.25, 1) both;
+  }
+
+  .showcase:has(input[value='home']:checked) .preview:nth-child(1),
+  .showcase:has(input[value='stories']:checked) .preview:nth-child(2),
+  .showcase:has(input[value='rescue']:checked) .preview:nth-child(3) {
+    animation: screen-enter 0.33s cubic-bezier(0.2, 0.7, 0.25, 1) both;
   }
 
   .download,
@@ -193,7 +272,12 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes reveal {
-  from { opacity: 0; transform: scale(1.045); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes phone-enter {
+  from { opacity: 0; transform: perspective(650px) translateY(1.2rem) rotateY(-15deg) rotateZ(-4deg); }
+  to { opacity: 1; transform: perspective(650px) translateY(0) rotateY(0deg) rotateZ(0deg); }
+}
+
+@keyframes screen-enter {
+  from { opacity: 0; transform: translateX(9%); }
+  to { opacity: 1; transform: translateX(0); }
 }

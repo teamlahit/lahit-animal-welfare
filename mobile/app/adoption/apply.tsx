@@ -1,15 +1,19 @@
+import { friendlyError } from '../../lib/friendly-error';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
-import { colors, workspace, workspaceHeading } from '../../components/theme';
+import { workspace, useValley, useScreenStyles, type, type Palette, makeWorkspaceHeading } from '../../components/theme';
 import { requestPublicApi } from '../../lib/api';
 import { publicReadCache } from '../../lib/read-cache';
 
 const homeTypes = ['Apartment', 'Independent house', 'Farm', 'Other'];
 
 export default function AdoptionApplicationScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
+  const workspaceHeading = useScreenStyles(makeWorkspaceHeading);
   const router = useRouter();
   const { animalId, animalName } = useLocalSearchParams<{ animalId?: string; animalName?: string }>();
   const [name, setName] = useState('');
@@ -48,7 +52,7 @@ export default function AdoptionApplicationScreen() {
       publicReadCache.invalidate('animals');
       setSubmitted(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Your enquiry could not be sent. Please try again.');
+      setError(friendlyError(cause, 'Your enquiry could not be sent. Please try again.'));
     } finally {
       pending.current = false;
       setSubmitting(false);
@@ -112,7 +116,7 @@ export default function AdoptionApplicationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: workspace.gutter, paddingBottom: 32 },
@@ -123,9 +127,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: { minHeight: 44, justifyContent: 'center', borderRadius: 99, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12 },
   chipText: { color: colors.body, fontSize: 12, fontWeight: '700' },
-  selected: { backgroundColor: colors.forest, borderColor: colors.forest },
+  selected: { backgroundColor: colors.button, borderColor: colors.forest },
   selectedText: { color: colors.white },
-  submit: { marginTop: 12, minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.forest },
+  submit: { marginTop: 12, minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.button },
   submitText: { color: colors.white, fontSize: 13, fontWeight: '800' },
   disabled: { opacity: 0.6 },
   error: { marginTop: 5, color: colors.red, fontSize: 13, lineHeight: 19 },

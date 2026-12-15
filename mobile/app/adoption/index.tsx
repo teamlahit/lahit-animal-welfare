@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View }
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import WorkspaceHeader from '../../components/WorkspaceHeader';
-import { colors, workspace, workspaceHeading } from '../../components/theme';
+import { workspace, useValley, useScreenStyles, type, type Palette, makeWorkspaceHeading } from '../../components/theme';
 import { canKeepCachedRead, publicSiteUrl, requestPublicApi } from '../../lib/api';
 import { publicReadCache } from '../../lib/read-cache';
 
@@ -33,6 +33,9 @@ function photoUrl(image?: string) {
 }
 
 export default function AdoptionScreen() {
+  const { colors } = useValley();
+  const styles = useScreenStyles(makeStyles);
+  const workspaceHeading = useScreenStyles(makeWorkspaceHeading);
   const router = useRouter();
   const [animals, setAnimals] = useState<Animal[]>(() => publicReadCache.peek<Animal[]>('animals') || []);
   const [loading, setLoading] = useState(() => publicReadCache.peek('animals') === undefined);
@@ -116,7 +119,7 @@ export default function AdoptionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: workspace.gutter, paddingBottom: 32 },
   generalEnquiry: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 12 },
@@ -130,7 +133,7 @@ const styles = StyleSheet.create({
   meta: { marginTop: 4, color: colors.muted, fontSize: 12, lineHeight: 18 },
   copy: { marginTop: 9, color: colors.body, fontSize: 14, lineHeight: 21 },
   empty: { padding: 17, color: colors.body, fontSize: 14, lineHeight: 21 },
-  apply: { marginTop: 12, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.forest },
+  apply: { marginTop: 12, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.button },
   applyText: { color: colors.white, fontSize: 13, fontWeight: '800', textAlign: 'center' },
   pending: { marginTop: 10, color: colors.amber, fontSize: 12, fontWeight: '800' },
 });

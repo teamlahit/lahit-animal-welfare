@@ -21,10 +21,14 @@ if (variant === 'preview' && process.env.EXPO_PUBLIC_API_BASE_URL?.trim() !== 'h
   throw new Error('Staging builds require the LAHIT staging HTTPS API URL.');
 }
 
+if (variant === 'production' && !googleServicesFile) {
+  throw new Error('Production requires LAHIT_GOOGLE_SERVICES_FILE for Android push notifications.');
+}
+
 export default {
   name: variant === 'preview' ? 'LAHIT Connect Staging' : variant === 'production' ? 'LAHIT Connect' : 'LAHIT Connect (development)',
   slug: 'lahit-connect',
-  version: variant === 'production' ? '1.0.1' : '1.0.0',
+  version: { development: '1.0.0', preview: '1.2.3', production: '1.2.3' }[variant],
   extra: {
     pushSettings: variant !== 'development',
     firebaseConfigured: !!googleServicesFile,
@@ -39,6 +43,7 @@ export default {
   scheme: identifier,
   plugins: [
     'expo-router',
+    'expo-font',
     ['expo-notifications', { color: '#18553d', defaultChannel: 'team-messages' }],
     ['expo-camera', {
       cameraPermission: 'LAHIT uses the camera when you choose to take a rescue photo.',
@@ -59,7 +64,7 @@ export default {
   ],
   android: {
     package: identifier,
-    versionCode: variant === 'development' ? 9 : 10,
+    versionCode: { development: 9, preview: 16, production: 16 }[variant],
     allowBackup: false,
     ...(googleServicesFile ? { googleServicesFile } : {}),
     ...(variant === 'development' ? {} : { blockedPermissions: [
@@ -68,7 +73,6 @@ export default {
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.USE_BIOMETRIC',
       'android.permission.USE_FINGERPRINT',
-      ...(variant === 'production' && !googleServicesFile ? ['android.permission.POST_NOTIFICATIONS'] : []),
     ] }),
   },
   ios: { bundleIdentifier: identifier },
