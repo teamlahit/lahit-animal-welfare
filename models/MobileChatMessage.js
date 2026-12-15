@@ -6,6 +6,11 @@ const MobileChatMessageSchema = new mongoose.Schema({
   authorName: { type: String, required: true, trim: true, maxlength: 160 },
   authorRole: { type: String, enum: ['admin', 'editor', 'volunteer'], required: true },
   text: { type: String, required: true, trim: true, maxlength: 2000 },
+  replyTo: {
+    id: String,
+    authorName: String,
+    text: String,
+  },
   idempotencyKey: { type: String, required: true },
   payloadHash: { type: String, required: true },
 }, { timestamps: { createdAt: true, updatedAt: false } });
